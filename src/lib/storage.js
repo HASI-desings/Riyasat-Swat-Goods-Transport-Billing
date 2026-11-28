@@ -54,6 +54,35 @@ export const offlineQueue = {
   },
 };
 
+// The bill that was just saved on New Bill. Kept so the page still shows
+// the "Saved" state (and the New Bill button) after visiting the slip
+// preview and coming back — until the admin starts a new bill.
+const LAST_SAVED_KEY = 'rsgt:last-saved-bill';
+
+export const lastSavedStorage = {
+  save(bill) {
+    try {
+      sessionStorage.setItem(LAST_SAVED_KEY, JSON.stringify(bill));
+    } catch {
+      /* non-fatal */
+    }
+  },
+  load() {
+    try {
+      return safeParse(sessionStorage.getItem(LAST_SAVED_KEY), null);
+    } catch {
+      return null;
+    }
+  },
+  clear() {
+    try {
+      sessionStorage.removeItem(LAST_SAVED_KEY);
+    } catch {
+      /* non-fatal */
+    }
+  },
+};
+
 export const branchStorage = {
   get() {
     return localStorage.getItem(BRANCH_KEY) || null;

@@ -2,8 +2,19 @@
 // new sender as a fixed customer once they finish typing a name that
 // doesn't match an existing one.
 import React, { useMemo, useState } from 'react';
+import FieldError from './FieldError';
 
-export default function CustomerAutocomplete({ value, onChange, customers, onSaveNew }) {
+export default function CustomerAutocomplete({
+  value,
+  onChange,
+  customers,
+  onSaveNew,
+  onPick,
+  field = 'senderName',
+  error,
+  disabled,
+  label = <>Sender Name <span className="ur">/ بھیجنے والے کا نام</span></>,
+}) {
   const [focused, setFocused] = useState(false);
 
   const matches = useMemo(() => {
@@ -15,35 +26,44 @@ export default function CustomerAutocomplete({ value, onChange, customers, onSav
   const exactMatch = customers.some((c) => c.name.toLowerCase() === (value || '').toLowerCase());
 
   return (
-    <div className="field" style={{ position: 'relative' }}>
-      <label>Sender Name <span className="ur">/ بھیجنے والے کا نام</span></label>
+    <div className={`field${error ? ' has-error' : ''}`} style={{ position: 'relative' }}>
+      <label htmlFor={field}>{label}</label>
       <input
+        id={field}
+        data-field={field}
         type="text"
         value={value}
         placeholder="e.g. Ahmed Traders"
+        autoComplete="off"
+        enterKeyHint="next"
+        disabled={disabled}
+        aria-invalid={!!error}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 150)}
       />
-      {focused && matches.length > 0 && (
-        <div className="card" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 10, padding: 6, marginTop: 4 }}>
+      {focused && matches.length > 0 && !exactMatch && (
+        <div className="suggest-pop">
           {matches.map((c) => (
             <div
               key={c.id}
-              className="list-item"
-              style={{ margin: 0, marginBottom: 4, cursor: 'pointer' }}
-              onMouseDown={() => onChange(c.name)}
+              className="suggest-item"
+              onMouseDown={() => {
+                onChange(c.name);
+                onPick?.(c);
+              }}
             >
-              <div>
-                <div className="title" style={{ fontSize: '0.88rem' }}>{c.name}</div>
-                {c.default_destination && <div className="subtitle">{c.default_destination}</div>}
-              </div>
+              <div className="title">{c.name}</div>
+              {(c.phone || c.default_destination) && (
+                <div className="subtitle">{[c.phone, c.default_destination].filter(Boolean).join(' · ')}</div>
+              )}
             </div>
           ))}
         </div>
       )}
-      {value && !exactMatch && !focused && onSaveNew && (
-        <button type="button" className="btn btn-ghost" style={{ alignSelf: 'flex-start', padding: '4px 0' }} onClick={() => onSaveNew(value)}>
+      <FieldError message={error} />
+      {value && !exactMatch && !focused && onSaveNew && !disabled && (
+        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onSaveNew(value)}>
           + Save "{value}" as a fixed customer
         </button>
       )}

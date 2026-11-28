@@ -1,15 +1,18 @@
 // Screen 2 — clean printable layout using SlipTemplate, with Print /
 // WhatsApp / Save-as-PNG actions.
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation, useParams, Link } from 'react-router-dom';
+import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import SlipTemplate from '../components/SlipTemplate';
 import ShareActions from '../components/ShareActions';
+import NewBillFab from '../components/NewBillFab';
 import { supabase } from '../lib/supabaseClient';
+import { draftStorage, lastSavedStorage } from '../lib/storage';
 
 export default function SlipPreviewPage() {
   const { billId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const slipRef = useRef(null);
   const [bill, setBill] = useState(location.state?.bill || null);
   const [loading, setLoading] = useState(!location.state?.bill);
@@ -58,13 +61,20 @@ export default function SlipPreviewPage() {
   // Remember where we came from so the back link returns there — history
   // shouldn't force a detour through New Bill just to get back to itself.
   const cameFromHistory = location.state?.from === 'history';
-  const backTo = cameFromHistory ? '/history' : '/';
-  const backLabel = cameFromHistory ? '← Bill History' : '← New Bill';
+  const cameFromNew = location.state?.from === 'new';
+  const backTo = location.state?.backTo || (cameFromHistory ? '/history' : '/');
+  const backLabel = cameFromHistory ? '← History' : '← New Bill';
+
+  function startNewBill() {
+    lastSavedStorage.clear();
+    draftStorage.clear();
+    navigate('/');
+  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
       <div style={{ marginBottom: 14 }}>
-        <Link to={backTo} className="btn btn-ghost" style={{ padding: 0 }}>{backLabel}</Link>
+        <Link to={backTo} className="btn btn-ghost btn-sm back-link">{backLabel}</Link>
       </div>
 
       <div className="print-area">
@@ -74,6 +84,8 @@ export default function SlipPreviewPage() {
       <div style={{ marginTop: 16 }}>
         <ShareActions slipRef={slipRef} bill={bill} />
       </div>
+
+      <NewBillFab show={cameFromNew} onClick={startNewBill} />
     </motion.div>
   );
 }

@@ -1,148 +1,210 @@
-// The input form (New Bill). Live calculation only — no submit/calculate
-// button (rules.md #3). Autosaves to local draft storage on every change
-// so a closed browser or connection drop never loses typed data.
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { calculateTotal } from '../lib/calculateTotal';
-import { draftStorage } from '../lib/storage';
-import ManualAmountField from './ManualAmountField';
+// The input form (New Bill). Live calculation only — totals update as you
+// type (rules.md #3). The form is controlled by NewBillPage, which owns
+// the bill, the validation errors, draft autosave and saving.
+//
+// Layout: on laptop/desktop the Sender and Receiver blocks sit side by
+// side (sender left, receiver right); on mobile they stack in the same
+// order as before. Enter moves to the next field (see lib/focusNav.js).
+import React, { useRef } from 'react';
 import CustomerAutocomplete from './CustomerAutocomplete';
 import SubstancePresetSelect from './SubstancePresetSelect';
+import ManualAmountField from './ManualAmountField';
+import PhoneField from './PhoneField';
+import DatePicker from './DatePicker';
+import FieldError from './FieldError';
+import { handleEnterToNext } from '../lib/focusNav';
+import { sanitizePhone } from '../lib/validateBill';
+import { todayISO } from '../lib/dates';
 
-const emptyBill = {
-  date: new Date().toISOString().slice(0, 10),
-  senderName: '',
-  senderPhone: '',
-  receiverName: '',
-  receiverPhone: '',
-  destination: '',
-  substanceType: '',
-  weightOrVolume: '',
-  pieceCount: '',
-  ratePerPiece: '',
-  discountedRate: '',
-  tollTax: '',
-  companyCommission: '',
-  labourCost: '',
-  kharcha: '',
-};
+export function createEmptyBill() {
+  return {
+    date: todayISO(),
+    senderName: '',
+    senderPhone: '',
+    receiverName: '',
+    receiverPhone: '',
+    destination: '',
+    substanceType: '',
+    weightOrVolume: '',
+    pieceCount: '',
+    ratePerPiece: '',
+    discountedRate: '',
+    tollTax: '',
+    companyCommission: '',
+    labourCost: '',
+    kharcha: '',
+  };
+}
 
-export default function BillForm({ branchId, presets, customers, onSaveCustomer, onCalcChange, onBillChange }) {
-  const [bill, setBill] = useState(() => draftStorage.load() || emptyBill);
-  const [showDiscount, setShowDiscount] = useState(false);
-  const idleTimer = useRef(null);
+// Kept for any older import of the static default.
+export const emptyBill = createEmptyBill();
 
-  const calc = calculateTotal(bill);
-
-  useEffect(() => {
-    onCalcChange?.(calc);
-    onBillChange?.(bill);
-    draftStorage.save(bill);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bill]);
-
-  function update(field, value) {
-    setBill((prev) => ({ ...prev, [field]: value }));
-  }
-
-  function handleRateTyping(value) {
-    update('ratePerPiece', value);
-    setShowDiscount(true);
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => {
-      if (!bill.discountedRate) setShowDiscount(false);
-    }, 10000);
-  }
-
+function TextField({ field, label, value, onChange, error, disabled, placeholder, type = 'text', inputMode, onBlur }) {
   return (
-    <div className="card">
-      <div className="section-title">New Bill</div>
-
-      <div className="field">
-        <label>Date <span className="ur">/ تاریخ</span></label>
-        <input type="date" value={bill.date} onChange={(e) => update('date', e.target.value)} />
-      </div>
-
-      <CustomerAutocomplete
-        value={bill.senderName}
-        onChange={(v) => update('senderName', v)}
-        customers={customers}
-        onSaveNew={onSaveCustomer}
+    <div className={`field${error ? ' has-error' : ''}`}>
+      <label htmlFor={field}>{label}</label>
+      <input
+        id={field}
+        data-field={field}
+        type={type}
+        inputMode={inputMode}
+        min={type === 'number' ? '0' : undefined}
+        enterKeyHint="next"
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        aria-invalid={!!error}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
       />
-
-      <div className="field">
-        <label>Sender Phone (optional) <span className="ur">/ بھیجنے والے کا نمبر</span></label>
-        <input type="tel" value={bill.senderPhone} placeholder="03xx-xxxxxxx" onChange={(e) => update('senderPhone', e.target.value)} />
-      </div>
-
-      <div className="field">
-        <label>Receiver Name <span className="ur">/ وصول کنندہ کا نام</span></label>
-        <input type="text" value={bill.receiverName} placeholder="e.g. Khan Traders" onChange={(e) => update('receiverName', e.target.value)} />
-      </div>
-
-      <div className="field">
-        <label>Receiver Phone (optional) <span className="ur">/ وصول کنندہ کا نمبر</span></label>
-        <input type="tel" value={bill.receiverPhone} placeholder="03xx-xxxxxxx" onChange={(e) => update('receiverPhone', e.target.value)} />
-      </div>
-
-      <div className="field">
-        <label>Destination <span className="ur">/ منزل</span></label>
-        <input type="text" value={bill.destination} placeholder="e.g. Mingora, Swat" onChange={(e) => update('destination', e.target.value)} />
-      </div>
-
-      <SubstancePresetSelect value={bill.substanceType} onChange={(v) => update('substanceType', v)} presets={presets} />
-
-      <div className="field">
-        <label>Weight / Volume per piece (optional) <span className="ur">/ وزن</span></label>
-        <input type="text" value={bill.weightOrVolume} placeholder="e.g. 50kg" onChange={(e) => update('weightOrVolume', e.target.value)} />
-      </div>
-
-      <div className="field-row">
-        <div className="field">
-          <label>Piece Count <span className="ur">/ تعداد</span></label>
-          <input type="number" inputMode="numeric" min="0" value={bill.pieceCount} onChange={(e) => update('pieceCount', e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Rate per Piece <span className="ur">/ کرایہ فی پیس</span></label>
-          <input type="number" inputMode="decimal" min="0" value={bill.ratePerPiece} onChange={(e) => handleRateTyping(e.target.value)} />
-        </div>
-      </div>
-
-      <AnimatePresence>
-        {showDiscount && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-            style={{ overflow: 'hidden' }}
-          >
-            <div className="field">
-              <label>Discounted Rate (optional) <span className="ur">/ رعایتی کرایہ</span></label>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                value={bill.discountedRate}
-                placeholder="Leave blank for no discount"
-                onChange={(e) => update('discountedRate', e.target.value)}
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <ManualAmountField label={<>Toll Tax (manual, per bill) <span className="ur">/ ٹول ٹیکس</span></>} value={bill.tollTax} onChange={(v) => update('tollTax', v)} />
-      <ManualAmountField label={<>Advance (manual, per bill) <span className="ur">/ پیشگی</span></>} value={bill.companyCommission} onChange={(v) => update('companyCommission', v)} />
-
-      <div className="field">
-        <label>Labour Cost <span className="ur">/ مزدوری</span></label>
-        <input type="number" inputMode="decimal" min="0" value={bill.labourCost} onChange={(e) => update('labourCost', e.target.value)} />
-      </div>
-
-      <ManualAmountField label={<>Kharcha (optional) <span className="ur">/ خرچہ</span></>} value={bill.kharcha} onChange={(v) => update('kharcha', v)} />
+      <FieldError message={error} />
     </div>
   );
 }
 
-export { emptyBill };
+export default function BillForm({
+  bill,
+  errors = {},
+  onField,
+  onBlurField,
+  canLeaveField,
+  onEnterLast,
+  disabled,
+  presets,
+  customers,
+  onSaveCustomer,
+  containerRef,
+}) {
+  const localRef = useRef(null);
+  const ref = containerRef || localRef;
+
+  const bind = (field) => ({
+    field,
+    value: bill[field] ?? '',
+    error: errors[field],
+    disabled,
+    onChange: (v) => onField(field, v),
+    onBlur: () => onBlurField?.(field),
+  });
+
+  return (
+    <div
+      className="card bill-form"
+      ref={ref}
+      onKeyDown={(e) => handleEnterToNext(e, { container: ref.current, canLeave: canLeaveField, onLast: onEnterLast })}
+    >
+      <div className="card-head">
+        <h2 className="card-title">Bill details</h2>
+        <span className="card-hint">Fields marked <b className="req">*</b> are required</span>
+      </div>
+
+      <div className="form-row-date">
+        <DatePicker
+          field="date"
+          label={<>Date <span className="ur">/ تاریخ</span> <b className="req">*</b></>}
+          value={bill.date}
+          error={errors.date}
+          disabled={disabled}
+          onChange={(v) => onField('date', v)}
+        />
+      </div>
+
+      <div className="party-grid">
+        <section className="party-col">
+          <div className="party-label"><span className="party-dot sender" />Sender <span className="ur">/ بھیجنے والا</span></div>
+          <CustomerAutocomplete
+            field="senderName"
+            label={<>Sender Name <span className="ur">/ بھیجنے والے کا نام</span> <b className="req">*</b></>}
+            value={bill.senderName}
+            error={errors.senderName}
+            disabled={disabled}
+            onChange={(v) => onField('senderName', v)}
+            onPick={(c) => {
+              // Picking a saved customer fills their number if we have one.
+              if (c.phone && !bill.senderPhone) onField('senderPhone', sanitizePhone(c.phone));
+              if (c.default_destination && !bill.destination) onField('destination', c.default_destination);
+            }}
+            customers={customers}
+            onSaveNew={onSaveCustomer}
+          />
+          <PhoneField
+            {...bind('senderPhone')}
+            label={<span>Sender Mobile <span className="ur">/ بھیجنے والے کا نمبر</span> <b className="req">*</b></span>}
+          />
+        </section>
+
+        <section className="party-col">
+          <div className="party-label"><span className="party-dot receiver" />Receiver <span className="ur">/ وصول کنندہ</span></div>
+          <TextField
+            {...bind('receiverName')}
+            label={<>Receiver Name <span className="ur">/ وصول کنندہ کا نام</span> <b className="req">*</b></>}
+            placeholder="e.g. Khan Traders"
+          />
+          <PhoneField
+            {...bind('receiverPhone')}
+            label={<span>Receiver Mobile <span className="ur">/ وصول کنندہ کا نمبر</span> <b className="req">*</b></span>}
+          />
+        </section>
+      </div>
+
+      <div className="form-section-label">Shipment <span className="ur">/ مال</span></div>
+
+      <TextField
+        {...bind('destination')}
+        label={<>Destination <span className="ur">/ منزل</span> <b className="req">*</b></>}
+        placeholder="e.g. Mingora, Swat"
+      />
+
+      <SubstancePresetSelect
+        field="substanceType"
+        value={bill.substanceType}
+        error={errors.substanceType}
+        disabled={disabled}
+        onChange={(v) => onField('substanceType', v)}
+        presets={presets}
+      />
+
+      <TextField
+        {...bind('weightOrVolume')}
+        label={<>Weight / Volume per piece (optional) <span className="ur">/ وزن</span></>}
+        placeholder="e.g. 50kg"
+      />
+
+      <div className="field-row">
+        <TextField
+          {...bind('pieceCount')}
+          type="number"
+          inputMode="numeric"
+          label={<>Piece Count <span className="ur">/ تعداد</span> <b className="req">*</b></>}
+        />
+        <TextField
+          {...bind('ratePerPiece')}
+          type="number"
+          inputMode="decimal"
+          label={<>Rate per Piece <span className="ur">/ کرایہ فی پیس</span> <b className="req">*</b></>}
+        />
+      </div>
+
+      {/* Always visible — never collapses. */}
+      <TextField
+        {...bind('discountedRate')}
+        type="number"
+        inputMode="decimal"
+        label={<>Discounted Rate (optional) <span className="ur">/ رعایتی کرایہ</span></>}
+        placeholder="Leave blank for no discount"
+      />
+
+      <div className="form-section-label">Charges <span className="ur">/ اخراجات</span></div>
+
+      <ManualAmountField {...bind('tollTax')} label={<>Toll Tax (manual, per bill) <span className="ur">/ ٹول ٹیکس</span></>} />
+      <ManualAmountField {...bind('companyCommission')} label={<>Advance (manual, per bill) <span className="ur">/ پیشگی</span></>} />
+      <TextField
+        {...bind('labourCost')}
+        type="number"
+        inputMode="decimal"
+        label={<>Labour Cost <span className="ur">/ مزدوری</span></>}
+      />
+      <ManualAmountField {...bind('kharcha')} label={<>Kharcha (optional) <span className="ur">/ خرچہ</span></>} />
+    </div>
+  );
+}
