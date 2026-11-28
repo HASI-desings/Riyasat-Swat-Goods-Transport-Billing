@@ -2,9 +2,11 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useCustomers } from '../hooks/useCustomers';
+import { useToast } from '../components/Toast';
 
 export default function SavedCustomersPage() {
   const { customers, loading, error, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
+  const toast = useToast();
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -31,41 +33,54 @@ export default function SavedCustomersPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name.trim()) return;
-    if (editing) {
-      await updateCustomer(editing.id, {
-        name: form.name,
-        phone: form.phone || null,
-        default_destination: form.defaultDestination || null,
-      });
-    } else {
-      await addCustomer(form);
-    }
+    const res = editing
+      ? await updateCustomer(editing.id, {
+          name: form.name,
+          phone: form.phone || null,
+          default_destination: form.defaultDestination || null,
+        })
+      : await addCustomer(form);
+    if (res?.ok) toast.success(editing ? 'Customer updated' : 'Customer added');
+    else toast.error(`Couldn't save — ${res?.reason || 'try again'}`);
     setShowForm(false);
   }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-      <div className="section-title">Saved Customers</div>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Customers</h1>
+          <p className="page-sub">Saved senders, most used first</p>
+        </div>
+        <button className="btn btn-primary btn-sm" onClick={openNew}>+ Add Customer</button>
+      </header>
 
-      <div className="field" style={{ marginBottom: 12 }}>
-        <input type="text" placeholder="Search customers…" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="field search-field">
+        <input type="search" placeholder="Search customers…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
-
-      <button className="btn btn-primary" onClick={openNew} style={{ marginBottom: 16 }}>+ Add Customer</button>
 
       {error && <div className="banner banner-error">{error}</div>}
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && filtered.length === 0 && <div className="empty-state">No customers found.</div>}
 
       {filtered.map((c) => (
-        <div key={c.id} className="list-item">
+        <div key={c.id} className="list-item customer-row">
           <div onClick={() => openEdit(c)} style={{ cursor: 'pointer', flex: 1 }}>
             <div className="title">{c.name}</div>
             <div className="subtitle">
               {c.phone || 'No phone'}{c.default_destination ? ` · ${c.default_destination}` : ''} · used {c.times_used || 0}×
             </div>
           </div>
-          <button className="btn btn-danger" onClick={() => deleteCustomer(c.id)}>Delete</button>
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={async () => {
+              const res = await deleteCustomer(c.id);
+              if (res.ok) toast.success(`${c.name} deleted`);
+              else toast.error(`Couldn't delete — ${res.reason}`);
+            }}
+          >
+            Delete
+          </button>
         </div>
       ))}
 
@@ -79,6 +94,7 @@ export default function SavedCustomersPage() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmit}
           >
+            <div className="sheet-grip" aria-hidden="true" />
             <h2>{editing ? 'Edit Customer' : 'Add Customer'}</h2>
             <div className="field">
               <label>Name</label>
@@ -92,9 +108,9 @@ export default function SavedCustomersPage() {
               <label>Default Destination (optional)</label>
               <input type="text" value={form.defaultDestination} onChange={(e) => setForm({ ...form, defaultDestination: e.target.value })} />
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Save</button>
+            <div className="sheet-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
+              <button type="submit" className="btn btn-primary">Save</button>
             </div>
           </motion.form>
         </div>

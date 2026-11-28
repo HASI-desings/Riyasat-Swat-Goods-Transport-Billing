@@ -41,6 +41,13 @@ const ICONS = {
       <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.6 1z" />
     </svg>
   ),
+  revenue: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M3 20h18" />
+      <path d="M6 16v-4M11 16V8M16 16v-6" />
+      <path d="M4 9l5-4 4 3 7-5" />
+    </svg>
+  ),
   receiving: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M21 8 12 3 3 8" />
@@ -50,6 +57,27 @@ const ICONS = {
     </svg>
   ),
 };
+
+// Navigation order: New Bill -> Receiving -> History -> Revenue -> Customers -> Settings
+const NAV = [
+  { to: '/', label: 'New Bill', icon: 'bill', end: true },
+  { to: '/receiving', label: 'Receiving', icon: 'receiving' },
+  { to: '/history', label: 'History', icon: 'history' },
+  { to: '/revenue', label: 'Revenue', icon: 'revenue' },
+  { to: '/customers', label: 'Customers', icon: 'customers' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
+];
+
+// Rendered twice: in the header on laptop/desktop, and as the bottom tab
+// bar on mobile — CSS shows exactly one of them per screen size.
+function NavLinks() {
+  return NAV.map((n) => (
+    <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
+      {ICONS[n.icon]}
+      <span className="tab-label">{n.label}</span>
+    </NavLink>
+  ));
+}
 
 function SetupErrorScreen() {
   return (
@@ -92,9 +120,15 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header">
         <div className="brand">
-          <span className="brand-name">Riyasat Swat Goods Transport</span>
-          <span className="brand-branch">{branch ? `${branch.label} — ${branch.address}` : 'Select branch'}</span>
+          <span className="brand-mark" aria-hidden="true">RS</span>
+          <span className="brand-text">
+            <span className="brand-name">Riyasat Swat Goods Transport</span>
+            <span className="brand-branch">{branch ? `${branch.label} — ${branch.address}` : 'Select branch'}</span>
+          </span>
         </div>
+        <nav className="top-nav" aria-label="Main">
+          <NavLinks />
+        </nav>
       </header>
 
       <main className="app-main">
@@ -111,31 +145,8 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <nav className="tab-bar">
-        <NavLink to="/" end className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.bill}
-          New Bill
-        </NavLink>
-        <NavLink to="/receiving" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.receiving}
-          Receiving
-        </NavLink>
-        <NavLink to="/customers" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.customers}
-          Customers
-        </NavLink>
-        <NavLink to="/history" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.history}
-          History
-        </NavLink>
-        <NavLink to="/revenue" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.history}
-          Revenue
-        </NavLink>
-        <NavLink to="/settings" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.settings}
-          Settings
-        </NavLink>
+      <nav className="tab-bar" aria-label="Main">
+        <NavLinks />
       </nav>
 
       {needsSelection && (

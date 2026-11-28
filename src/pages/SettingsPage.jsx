@@ -10,20 +10,26 @@ export default function SettingsPage({ branches, selectBranch, currentBranchId }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-sub">This device's branch and substance presets</p>
+        </div>
+      </header>
+
       <div className="section-title">Branch</div>
-      <div className="card" style={{ marginBottom: 20 }}>
+      <div className="card settings-card">
         {branches.map((b) => (
           <button
             key={b.id}
-            className="list-item"
-            style={{ width: '100%', textAlign: 'left', border: b.id === currentBranchId ? '1px solid var(--amber-500)' : undefined }}
+            className={`list-item branch-option${b.id === currentBranchId ? ' selected' : ''}`}
             onClick={() => selectBranch(b.id)}
           >
             <div>
               <div className="title">{b.label}</div>
               <div className="subtitle">{b.address}</div>
             </div>
-            {b.id === currentBranchId && <span style={{ color: 'var(--amber-400)' }}>✓</span>}
+            {b.id === currentBranchId && <span className="check-mark" aria-label="Selected">✓</span>}
           </button>
         ))}
       </div>
@@ -31,21 +37,20 @@ export default function SettingsPage({ branches, selectBranch, currentBranchId }
       <div className="section-title">Substance Presets</div>
       <div className="card">
         {presets.map((p) => (
-          <div key={p} className="list-item">
+          <div key={p} className="list-item preset-row">
             <span>{p}</span>
-            <button className="btn btn-danger" onClick={() => removePreset(p)}>Remove</button>
+            <button className="btn btn-danger btn-sm" onClick={() => removePreset(p)}>Remove</button>
           </div>
         ))}
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          <input
-            type="text"
-            placeholder="New preset name"
-            value={newPreset}
-            onChange={(e) => setNewPreset(e.target.value)}
-            style={{ flex: 1, background: 'var(--navy-700)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, padding: '10px 12px', color: 'var(--slate-100)' }}
-          />
-          <button className="btn btn-primary" onClick={() => { addPreset(newPreset); setNewPreset(''); }}>Add</button>
-        </div>
+        <form
+          className="inline-add"
+          onSubmit={(e) => { e.preventDefault(); addPreset(newPreset); setNewPreset(''); }}
+        >
+          <div className="field">
+            <input type="text" placeholder="New preset name" value={newPreset} onChange={(e) => setNewPreset(e.target.value)} />
+          </div>
+          <button type="submit" className="btn btn-primary">Add</button>
+        </form>
       </div>
     </motion.div>
   );

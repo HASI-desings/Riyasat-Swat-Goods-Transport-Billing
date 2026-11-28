@@ -160,6 +160,8 @@ export default function NewBillPage({ branch }) {
         setSavedBill(res.bill);
         setErrors({});
         toast.success(`Bill ${formatBillNumber(res.bill.billNumber)} saved`);
+        // Bring the "Saved" banner (with the slip link) into view.
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         setError(res.reason);
         toast.error(res.queued ? 'Saved on this device — will sync when online' : res.reason);

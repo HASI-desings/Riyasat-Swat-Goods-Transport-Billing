@@ -57,9 +57,9 @@ export function ToastProvider({ children }) {
               key={t.id}
               layout
               className={`toast toast-${t.type}`}
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              initial={{ opacity: 0, y: -14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96, transition: { duration: 0.18 } }}
+              exit={{ opacity: 0, y: -10, scale: 0.96, transition: { duration: 0.18 } }}
               transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
               onClick={() => dismiss(t.id)}
             >

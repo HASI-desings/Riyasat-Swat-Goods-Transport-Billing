@@ -10,9 +10,13 @@ bills, built with React + Vite + Supabase.
    (already pre-filled from the values you gave — double check them).
 3. In the Supabase SQL editor, run `supabase/schema.sql` once to create the
    `bills`, `customers`, `settings` tables, RLS policies, and helper functions.
-4. In Supabase → Authentication, add one admin user (email + password) — the
+4. Run every file in `supabase/migrations/` (oldest first) in the SQL
+   editor. `20261128_branches_and_expenses.sql` adds `deliveries.branch_id`
+   plus the `expenses` and `recurring_expenses` tables used by Revenue.
+   It only adds things and is safe to run twice.
+5. In Supabase → Authentication, add one admin user (email + password) — the
    app requires signing in as this user (RLS is authenticated-only).
-5. `npm run dev` to run locally.
+6. `npm run dev` to run locally.
 
 ## Deploy to Vercel
 
@@ -33,6 +37,9 @@ The app was built phase-by-phase per `phases.md`:
 5. Bill history + search
 6. Settings + presets
 7. Polish (totals dashboard, responsive QA)
+
+8. Update (Nov 2026): validated New Bill form, Receiving inventory tabs,
+   History (Sending / Receiving), Revenue + expenses, new nav, UI polish
 
 See `app.md`, `rules.md`, `structure.md`, `security.md` for the full spec
 this build follows.
