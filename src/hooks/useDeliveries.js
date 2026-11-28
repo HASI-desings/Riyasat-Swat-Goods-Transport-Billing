@@ -23,7 +23,14 @@ function toRow(d) {
     godam_charges: d.godamCharges || null,
     labour_cost: d.labourCost || null,
     notes: d.notes || null,
+    branch_id: d.branchId || null,
   };
+}
+
+// True when the DB doesn't have deliveries.branch_id yet (migration
+// 20261128 not run). We then save without it rather than failing.
+function isMissingBranchColumn(err) {
+  return !!err && /branch_id/.test(err.message || '') && (err.code === '42703' || err.code === 'PGRST204' || /column/i.test(err.message || ''));
 }
 
 function fromRow(row) {
@@ -44,6 +51,7 @@ function fromRow(row) {
     godamCharges: row.godam_charges,
     labourCost: row.labour_cost,
     notes: row.notes,
+    branchId: row.branch_id ?? null,
     status: row.status,
     deliveredAt: row.delivered_at,
     createdAt: row.created_at,
@@ -73,9 +81,15 @@ export function useDeliveries() {
 
   const addDelivery = useCallback(async (delivery) => {
     try {
-      const { data, error: err } = await withTimeout(
+      let { data, error: err } = await withTimeout(
         supabase.from('deliveries').insert(toRow(delivery)).select().single()
       );
+      if (isMissingBranchColumn(err)) {
+        const { branch_id: _omit, ...rowWithoutBranch } = toRow(delivery);
+        ({ data, error: err } = await withTimeout(
+          supabase.from('deliveries').insert(rowWithoutBranch).select().single()
+        ));
+      }
       if (err) return { ok: false, reason: "Couldn't save — check your connection and try again.", detail: err.message };
       // The insert already succeeded — that's the save. Refresh the list
       // in the background so the button never waits on a second request.
@@ -86,25 +100,33 @@ export function useDeliveries() {
     }
   }, [refresh]);
 
-  const markDelivered = useCallback(async (id) => {
-    const { error: err } = await supabase
-      .from('deliveries')
-      .update({ status: 'delivered', delivered_at: new Date().toISOString() })
-      .eq('id', id);
-    if (!err) await refresh();
-    return { ok: !err, reason: err?.message };
-  }, [refresh]);
+  // Status changes are optimistic: the row moves between Pending and
+  // Delivered instantly, then the DB write confirms it (or it's rolled
+  // back with an error if the write fails).
+  const setStatus = useCallback(async (id, status) => {
+    const patch = status === 'delivered'
+      ? { status: 'delivered', delivered_at: new Date().toISOString() }
+      : { status: 'pending', delivered_at: null };
+    let previous;
+    setDeliveries((list) => {
+      previous = list;
+      return list.map((d) => (d.id === id ? { ...d, status: patch.status, deliveredAt: patch.delivered_at } : d));
+    });
+    try {
+      const { error: err } = await withTimeout(supabase.from('deliveries').update(patch).eq('id', id));
+      if (err) throw err;
+      return { ok: true };
+    } catch (err) {
+      if (previous) setDeliveries(previous);
+      return { ok: false, reason: err.message };
+    }
+  }, []);
 
-  const markPending = useCallback(async (id) => {
-    const { error: err } = await supabase
-      .from('deliveries')
-      .update({ status: 'pending', delivered_at: null })
-      .eq('id', id);
-    if (!err) await refresh();
-    return { ok: !err, reason: err?.message };
-  }, [refresh]);
+  const markDelivered = useCallback((id) => setStatus(id, 'delivered'), [setStatus]);
+  const markPending = useCallback((id) => setStatus(id, 'pending'), [setStatus]);
 
   const inventory = deliveries.filter((d) => d.status === 'pending');
+  const delivered = deliveries.filter((d) => d.status === 'delivered');
 
   const search = useCallback((query, list = deliveries) => {
     if (!query) return list;
@@ -116,5 +138,5 @@ export function useDeliveries() {
     );
   }, [deliveries]);
 
-  return { deliveries, inventory, loading, error, refresh, addDelivery, markDelivered, markPending, search };
+  return { deliveries, inventory, delivered, loading, error, refresh, addDelivery, markDelivered, markPending, search };
 }

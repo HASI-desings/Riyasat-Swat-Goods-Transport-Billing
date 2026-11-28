@@ -5,9 +5,11 @@
 // weight, pieces, and the declared amount from the original bilty.
 import React, { useRef, useState } from 'react';
 import SubstancePresetSelect from './SubstancePresetSelect';
+import DatePicker from './DatePicker';
+import { todayISO } from '../lib/dates';
 
-const emptyDelivery = {
-  dateReceived: new Date().toISOString().slice(0, 10),
+const createEmptyDelivery = () => ({
+  dateReceived: todayISO(),
   sourceCompany: '',
   originCity: '',
   originalBillNumber: '',
@@ -22,10 +24,10 @@ const emptyDelivery = {
   godamCharges: '',
   labourCost: '',
   notes: '',
-};
+});
 
-export default function DeliveryForm({ presets, onSubmit, submitting }) {
-  const [d, setD] = useState(emptyDelivery);
+export default function DeliveryForm({ presets, onSubmit, submitting, branchId }) {
+  const [d, setD] = useState(createEmptyDelivery);
   const [validationError, setValidationError] = useState(null);
   const handledRef = useRef(false);
 
@@ -58,8 +60,8 @@ export default function DeliveryForm({ presets, onSubmit, submitting }) {
         document.activeElement.blur();
       }
 
-      const res = await onSubmit(d);
-      if (res?.ok) setD(emptyDelivery);
+      const res = await onSubmit({ ...d, branchId });
+      if (res?.ok) setD(createEmptyDelivery());
     } finally {
       handledRef.current = false;
     }
@@ -67,13 +69,19 @@ export default function DeliveryForm({ presets, onSubmit, submitting }) {
 
   return (
     <div className="card">
-      <div className="section-title">Log Received Delivery <bdi className="ur">/ موصول شدہ مال درج کریں</bdi></div>
+      <div className="card-head">
+        <h2 className="card-title">Log Received Delivery <bdi className="ur">/ موصول شدہ مال درج کریں</bdi></h2>
+      </div>
 
       {validationError && <div className="banner banner-error">{validationError}</div>}
 
-      <div className="field">
-        <label>Date Received <bdi className="ur">/ موصولہ تاریخ</bdi></label>
-        <input type="date" value={d.dateReceived} onChange={(e) => update('dateReceived', e.target.value)} />
+      <div className="form-row-date">
+        <DatePicker
+          field="dateReceived"
+          label={<>Date Received <bdi className="ur">/ موصولہ تاریخ</bdi></>}
+          value={d.dateReceived}
+          onChange={(v) => update('dateReceived', v)}
+        />
       </div>
 
       <div className="field-row">
@@ -92,27 +100,33 @@ export default function DeliveryForm({ presets, onSubmit, submitting }) {
         <input type="text" value={d.originalBillNumber} onChange={(e) => update('originalBillNumber', e.target.value)} />
       </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label>Sender Name <bdi className="ur">/ بھیجنے والا</bdi></label>
-          <input type="text" value={d.senderName} onChange={(e) => update('senderName', e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Sender Phone (optional) <bdi className="ur">/ بھیجنے والے کا نمبر</bdi></label>
-          <input type="tel" value={d.senderPhone} onChange={(e) => update('senderPhone', e.target.value)} />
-        </div>
+      {/* Sender on the left, receiver on the right (stacks on mobile). */}
+      <div className="party-grid">
+        <section className="party-col">
+          <div className="party-label"><span className="party-dot sender" />Sender <bdi className="ur">/ بھیجنے والا</bdi></div>
+          <div className="field">
+            <label>Sender Name <bdi className="ur">/ بھیجنے والا</bdi></label>
+            <input type="text" value={d.senderName} onChange={(e) => update('senderName', e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Sender Phone (optional) <bdi className="ur">/ بھیجنے والے کا نمبر</bdi></label>
+            <input type="tel" value={d.senderPhone} onChange={(e) => update('senderPhone', e.target.value)} />
+          </div>
+        </section>
+        <section className="party-col">
+          <div className="party-label"><span className="party-dot receiver" />Receiver <bdi className="ur">/ وصول کنندہ</bdi></div>
+          <div className="field">
+            <label>Receiver Name <bdi className="ur">/ وصول کنندہ کا نام</bdi> <b className="req">*</b></label>
+            <input type="text" value={d.receiverName} onChange={(e) => update('receiverName', e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Receiver Phone <bdi className="ur">/ وصول کنندہ کا نمبر</bdi> <b className="req">*</b></label>
+            <input type="tel" required value={d.receiverPhone} placeholder="03xx-xxxxxxx" onChange={(e) => update('receiverPhone', e.target.value)} />
+          </div>
+        </section>
       </div>
 
-      <div className="field-row">
-        <div className="field">
-          <label>Receiver Name <bdi className="ur">/ وصول کنندہ کا نام</bdi></label>
-          <input type="text" value={d.receiverName} onChange={(e) => update('receiverName', e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Receiver Phone <bdi className="ur">/ وصول کنندہ کا نمبر</bdi></label>
-          <input type="tel" required value={d.receiverPhone} placeholder="03xx-xxxxxxx" onChange={(e) => update('receiverPhone', e.target.value)} />
-        </div>
-      </div>
+      <div className="form-section-label">Shipment <bdi className="ur">/ مال</bdi></div>
 
       <SubstancePresetSelect value={d.substanceType} onChange={(v) => update('substanceType', v)} presets={presets} />
 
@@ -149,9 +163,8 @@ export default function DeliveryForm({ presets, onSubmit, submitting }) {
       </div>
 
       <button
-        className="btn btn-primary btn-block"
+        className={`btn btn-primary btn-lg btn-block${submitting ? ' is-loading' : ''}`}
         type="button"
-        style={{ opacity: submitting ? 0.7 : 1 }}
         onTouchEnd={handleSubmit}
         onClick={handleSubmit}
       >

@@ -104,7 +104,7 @@ export default function App() {
             <Route path="/customers" element={<SavedCustomersPage />} />
             <Route path="/history" element={<BillHistoryPage branch={branch} />} />
             <Route path="/settings" element={<SettingsPage branches={branches} selectBranch={selectBranch} currentBranchId={branch?.id} />} />
-            <Route path="/receiving" element={<ReceivingPage />} />
+            <Route path="/receiving" element={<ReceivingPage branch={branch} />} />
           </Routes>
         </AnimatePresence>
       </main>
@@ -114,6 +114,10 @@ export default function App() {
           {ICONS.bill}
           New Bill
         </NavLink>
+        <NavLink to="/receiving" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
+          {ICONS.receiving}
+          Receiving
+        </NavLink>
         <NavLink to="/customers" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
           {ICONS.customers}
           Customers
@@ -121,10 +125,6 @@ export default function App() {
         <NavLink to="/history" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
           {ICONS.history}
           History
-        </NavLink>
-        <NavLink to="/receiving" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
-          {ICONS.receiving}
-          Receiving
         </NavLink>
         <NavLink to="/settings" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
           {ICONS.settings}

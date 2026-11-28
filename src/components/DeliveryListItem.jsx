@@ -6,25 +6,52 @@ import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import DeliverySlipTemplate from './DeliverySlipTemplate';
 
-export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPending }) {
+export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPending, branchLabel }) {
   const [open, setOpen] = useState(false);
   const slipRef = useRef(null);
+  const isPending = delivery.status === 'pending';
 
   return (
     <>
-      <div className="list-item" style={{ cursor: 'pointer' }} onClick={() => setOpen(true)}>
-        <div>
+      <div
+        className={`list-item order-row${isPending ? '' : ' is-delivered'}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => { if (e.key === 'Enter') setOpen(true); }}
+      >
+        {/* Status first, with the Delivered action right beside it. */}
+        <div className="order-status">
+          <span className={`status-badge status-${delivery.status}`}>
+            {isPending ? 'Pending' : 'Delivered'}
+          </span>
+          {isPending && onMarkDelivered && (
+            <button
+              type="button"
+              className="btn-deliver"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMarkDelivered(delivery.id);
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12.5l4.2 4.2L19 7" />
+              </svg>
+              Delivered
+            </button>
+          )}
+        </div>
+        <div className="order-body">
           <div className="title">{delivery.receiverName} · {delivery.pieceCount} pcs</div>
           <div className="subtitle">
             {delivery.substanceType}
             {delivery.originCity ? ` · from ${delivery.originCity}` : ''}
             {delivery.sourceCompany ? ` (${delivery.sourceCompany})` : ''}
             {' · '}{delivery.dateReceived}
+            {branchLabel ? ` · ${branchLabel}` : ''}
           </div>
         </div>
-        <span className={`status-badge status-${delivery.status}`}>
-          {delivery.status === 'pending' ? 'Pending' : 'Delivered'}
-        </span>
+        <svg className="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
       </div>
 
       {open && (
