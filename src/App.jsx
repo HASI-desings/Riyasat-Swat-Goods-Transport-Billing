@@ -11,6 +11,7 @@ import SavedCustomersPage from './pages/SavedCustomersPage';
 import BillHistoryPage from './pages/BillHistoryPage';
 import SettingsPage from './pages/SettingsPage';
 import ReceivingPage from './pages/ReceivingPage';
+import RevenuePage from './pages/RevenuePage';
 
 const ICONS = {
   bill: (
@@ -105,6 +106,7 @@ export default function App() {
             <Route path="/history" element={<BillHistoryPage branch={branch} />} />
             <Route path="/settings" element={<SettingsPage branches={branches} selectBranch={selectBranch} currentBranchId={branch?.id} />} />
             <Route path="/receiving" element={<ReceivingPage branch={branch} />} />
+            <Route path="/revenue" element={<RevenuePage branch={branch} />} />
           </Routes>
         </AnimatePresence>
       </main>
@@ -125,6 +127,10 @@ export default function App() {
         <NavLink to="/history" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
           {ICONS.history}
           History
+        </NavLink>
+        <NavLink to="/revenue" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
+          {ICONS.history}
+          Revenue
         </NavLink>
         <NavLink to="/settings" className={({ isActive }) => `tab-item${isActive ? ' active' : ''}`}>
           {ICONS.settings}

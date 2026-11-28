@@ -63,7 +63,7 @@ export default function SlipPreviewPage() {
   const cameFromHistory = location.state?.from === 'history';
   const cameFromNew = location.state?.from === 'new';
   const backTo = location.state?.backTo || (cameFromHistory ? '/history' : '/');
-  const backLabel = cameFromHistory ? '← History' : '← New Bill';
+  const backLabel = location.state?.backLabel || (cameFromHistory ? '← History' : '← New Bill');
 
   function startNewBill() {
     lastSavedStorage.clear();

@@ -1,40 +1,15 @@
-// Screen 5 — remembered toggle defaults, substance preset manager,
-// branch reassignment, and a daily/monthly totals mini-dashboard (Phase 7).
-import React, { useMemo, useState } from 'react';
+// Screen 5 — substance preset manager and branch reassignment.
+// (Revenue totals moved to the Revenue page.)
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useSettings } from '../hooks/useSettings';
-import { useBills } from '../hooks/useBills';
-import { formatPKR } from '../lib/calculateTotal';
 
 export default function SettingsPage({ branches, selectBranch, currentBranchId }) {
   const { presets, addPreset, removePreset } = useSettings();
-  const { bills } = useBills();
   const [newPreset, setNewPreset] = useState('');
-
-  const todayTotal = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    return bills.filter((b) => b.date === today).reduce((sum, b) => sum + Number(b.total || 0), 0);
-  }, [bills]);
-
-  const monthTotal = useMemo(() => {
-    const ym = new Date().toISOString().slice(0, 7);
-    return bills.filter((b) => (b.date || '').startsWith(ym)).reduce((sum, b) => sum + Number(b.total || 0), 0);
-  }, [bills]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-      <div className="section-title">Totals</div>
-      <div className="card" style={{ display: 'flex', gap: 16, marginBottom: 20 }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-300)', fontWeight: 700, textTransform: 'uppercase' }}>Today</div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--amber-400)' }}>{formatPKR(todayTotal)}</div>
-        </div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-300)', fontWeight: 700, textTransform: 'uppercase' }}>This Month</div>
-          <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--amber-400)' }}>{formatPKR(monthTotal)}</div>
-        </div>
-      </div>
-
       <div className="section-title">Branch</div>
       <div className="card" style={{ marginBottom: 20 }}>
         {branches.map((b) => (
