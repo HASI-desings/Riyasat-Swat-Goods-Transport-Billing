@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import BillForm, { createEmptyBill } from '../components/BillForm';
 import AmountSummary from '../components/AmountSummary';
 import NewBillFab from '../components/NewBillFab';
+import Icon from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { useBills } from '../hooks/useBills';
 import { useCustomers } from '../hooks/useCustomers';
@@ -20,6 +21,7 @@ import { calculateTotal } from '../lib/calculateTotal';
 import { formatBillNumber } from '../lib/billNumber';
 import { REQUIRED_BILL_FIELDS, sanitizePhone, validateBill, validateBillField } from '../lib/validateBill';
 import { focusFirstInvalid } from '../lib/focusNav';
+import { sanitizeDecimal, sanitizeInteger, sanitizeName } from '../lib/inputFormat';
 
 // Restore a draft safely: fill any missing keys and clean phone numbers
 // typed before the 11-digit rule existed (e.g. "0345-1234567").
@@ -29,6 +31,13 @@ function restoreDraft() {
   const merged = { ...createEmptyBill(), ...draft };
   merged.senderPhone = sanitizePhone(merged.senderPhone);
   merged.receiverPhone = sanitizePhone(merged.receiverPhone);
+  // Drafts saved before the number/name formats existed (e.g. "50kg").
+  merged.senderName = sanitizeName(merged.senderName);
+  merged.receiverName = sanitizeName(merged.receiverName);
+  merged.pieceCount = sanitizeInteger(merged.pieceCount);
+  for (const f of ['weightOrVolume', 'ratePerPiece', 'discountedRate', 'tollTax', 'companyCommission', 'labourCost', 'kharcha']) {
+    merged[f] = sanitizeDecimal(merged[f]);
+  }
   return merged;
 }
 
@@ -233,61 +242,50 @@ export default function NewBillPage({ branch }) {
                 <strong>Saved as {formatBillNumber(savedBill.billNumber)}</strong>
                 <span>{savedBill.senderName} → {savedBill.receiverName}</span>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={openSlip}>
-                Preview &amp; share slip →
+              <button type="button" className="btn btn-success btn-sm" onClick={openSlip}>
+                Preview &amp; share slip <Icon name="arrowRight" size={15} />
               </button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="split-layout">
-        <div>
-          <BillForm
-            key={formKey}
-            bill={shownBill}
-            errors={errors}
-            disabled={isSaved}
-            onField={setField}
-            onBlurField={handleBlurField}
-            canLeaveField={canLeaveField}
-            onEnterLast={() => saveBtnRef.current?.focus()}
-            presets={presets}
-            customers={customers}
-            onSaveCustomer={handleSaveNewCustomer}
-            containerRef={formRef}
-          />
-        </div>
-
-        <div className="sticky-col" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <AmountSummary calc={calc} />
-
-          {isSaved ? (
-            <button className="btn btn-primary btn-lg btn-block" type="button" onClick={openSlip}>
-              Open Slip — Print / WhatsApp
+      <BillForm
+        key={formKey}
+        bill={shownBill}
+        errors={errors}
+        disabled={isSaved}
+        onField={setField}
+        onBlurField={handleBlurField}
+        canLeaveField={canLeaveField}
+        onEnterLast={() => saveBtnRef.current?.focus()}
+        presets={presets}
+        customers={customers}
+        onSaveCustomer={handleSaveNewCustomer}
+        containerRef={formRef}
+        summary={<AmountSummary calc={calc} />}
+        actions={
+          isSaved ? (
+            <button className="btn btn-primary btn-xl btn-block" type="button" onClick={openSlip}>
+              <Icon name="print" size={20} /> Open Slip — Print / WhatsApp
             </button>
           ) : (
             <button
               ref={saveBtnRef}
-              className={`btn btn-primary btn-lg btn-block${saving ? ' is-loading' : ''}`}
+              className={`btn btn-primary btn-xl btn-block${saving ? ' is-loading' : ''}`}
               type="button"
               onTouchEnd={handleSave}
               onClick={handleSave}
             >
               {saving ? (
-                <><span className="spinner" aria-hidden="true" /> Saving…</>
+                <><span className="spinner" aria-hidden="true" /> Creating bill…</>
               ) : (
-                <>
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h8V4M8 20v-6h8v6" />
-                  </svg>
-                  Save Bill
-                </>
+                <><Icon name="save" size={20} /> Create Bill</>
               )}
             </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       <NewBillFab show={isSaved} onClick={startNewBill} />
     </motion.div>
