@@ -171,9 +171,15 @@ export default function NewBillPage({ branch }) {
         toast.success(`Bill ${formatBillNumber(res.bill.billNumber)} saved`);
         // Bring the "Saved" banner (with the slip link) into view.
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (res.queued) {
+        // Kept safely on this device and uploaded automatically when the
+        // connection is back. Clear the form so it can't be queued twice.
+        toast.info('No internet — bill kept on this phone and will upload automatically', { duration: 5000 });
+        startNewBill();
+        setError('A bill is waiting to upload. It will be sent as soon as you are back online.');
       } else {
         setError(res.reason);
-        toast.error(res.queued ? 'Saved on this device — will sync when online' : res.reason);
+        toast.error(res.reason);
       }
     } finally {
       // Always clears — the button must never get stuck on "Saving…".
@@ -219,11 +225,7 @@ export default function NewBillPage({ branch }) {
           Offline — bill will be saved on this device and synced when back online.
         </div>
       )}
-      {error && !isSaved && (
-        <div className="banner banner-error">
-          {error} <span className="retry-link" onClick={handleSave}>Retry</span>
-        </div>
-      )}
+      {error && !isSaved && <div className="banner banner-offline" role="status">{error}</div>}
 
       <AnimatePresence>
         {isSaved && (

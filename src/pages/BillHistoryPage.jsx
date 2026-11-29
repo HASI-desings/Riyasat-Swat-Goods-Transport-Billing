@@ -3,7 +3,8 @@
 // the URL (?type=sending|receiving) so coming back from a slip returns
 // to the same list. Each list is searchable and filterable by branch.
 import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import ErrorBanner from '../components/ErrorBanner';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBills } from '../hooks/useBills';
 import { useDeliveries } from '../hooks/useDeliveries';
@@ -70,7 +71,7 @@ function useBranchParam() {
 }
 
 function SendingHistory() {
-  const { loading, error, search } = useBills();
+  const { loading, error, search, refresh } = useBills();
   const [query, setQuery] = useState('');
   const [branchFilter, setBranchFilter, params] = useBranchParam();
   const searched = useMemo(() => search(query), [search, query]);
@@ -92,7 +93,7 @@ function SendingHistory() {
 
       {!loading && <BranchSummary branchFilter={branchFilter} count={results.length} noun="bill" amount={total} />}
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner message={error} onRetry={refresh} />
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && results.length === 0 && <div className="empty-state">No matching bills found.</div>}
 
@@ -125,7 +126,7 @@ function SendingHistory() {
 
 function ReceivingHistory() {
   const toast = useToast();
-  const { deliveries, loading, error, search, markDelivered, markPending } = useDeliveries();
+  const { deliveries, loading, error, search, markDelivered, markPending, refresh } = useDeliveries();
   const [query, setQuery] = useState('');
   const [branchFilter, setBranchFilter] = useBranchParam();
   const searched = useMemo(() => search(query, deliveries), [search, query, deliveries]);
@@ -164,12 +165,12 @@ function ReceivingHistory() {
         </div>
       )}
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner message={error} onRetry={refresh} />
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && results.length === 0 && (
         <div className="empty-state">
           {branchFilter !== 'all' && deliveries.length > 0
-            ? 'No orders for this branch. Orders logged before branch tracking only show under All Branches.'
+            ? 'No orders for this branch yet.'
             : 'No matching orders found.'}
         </div>
       )}
@@ -212,15 +213,14 @@ export default function BillHistoryPage() {
         </div>
       </header>
 
-      <AnimatePresence mode="wait">
+      {/* No exit animation: the next view appears immediately on tap. */}
         {!type ? (
           <motion.div
             key="choose"
             className="choice-grid"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.22 }}
+            transition={{ duration: 0.2 }}
           >
             {Object.entries(TYPES).map(([key, t], i) => (
               <motion.button
@@ -234,20 +234,14 @@ export default function BillHistoryPage() {
                 whileTap={{ scale: 0.98 }}
               >
                 <span className="choice-icon">{t.icon}</span>
-                <span className="choice-title">{t.title} <span className="ur">/ {t.ur}</span></span>
+                <span className="choice-title">{t.title} <span className="ur">{t.ur}</span></span>
                 <span className="choice-desc">{t.desc}</span>
                 <span className="choice-arrow" aria-hidden="true"><Icon name="arrowRight" size={18} /></span>
               </motion.button>
             ))}
           </motion.div>
         ) : (
-          <motion.div
-            key={type}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.22 }}
-          >
+          <>
             <div className="toolbar">
               <div className="segmented segmented-compact" role="tablist" aria-label="History type">
                 {Object.entries(TYPES).map(([key, t]) => (
@@ -259,17 +253,21 @@ export default function BillHistoryPage() {
                     className={`segment${type === key ? ' active' : ''}`}
                     onClick={() => choose(key)}
                   >
-                    {type === key && <motion.span layoutId="hist-type" className="segment-pill" transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }} />}
+                    {type === key && <motion.span layoutId="hist-type" className="segment-pill" transition={{ type: 'spring', bounce: 0, duration: 0.22 }} />}
                     <span className="segment-label">{t.title}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            {type === 'sending' ? <SendingHistory /> : <ReceivingHistory />}
-          </motion.div>
+            {/* Only the list cross-fades; data comes from the shared cache, so
+                the other tab's list is ready the instant it's tapped. */}
+            <motion.div key={type} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.14 }}>
+              {type === 'sending' ? <SendingHistory /> : <ReceivingHistory />}
+            </motion.div>
+          </>
         )}
-      </AnimatePresence>
+
     </motion.div>
   );
 }

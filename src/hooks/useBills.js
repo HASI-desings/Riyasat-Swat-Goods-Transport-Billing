@@ -6,6 +6,8 @@ import { supabase } from '../lib/supabaseClient';
 import { offlineQueue } from '../lib/storage';
 import { reserveNextBillNumber } from '../lib/billNumber';
 import { withTimeout } from '../lib/withTimeout';
+import { createResource, useResource, q } from '../lib/store';
+import { friendlyError } from '../lib/messages';
 
 function toRow(bill) {
   return {
@@ -57,10 +59,19 @@ function fromRow(row) {
   };
 }
 
+// One shared, cached copy of all bills for every screen (see lib/store.js).
+export const billsResource = createResource(async () => {
+  const rows = await q(supabase.from('bills').select('*').order('bill_number', { ascending: false }));
+  return (rows || []).map(fromRow);
+});
+
+// Only one queue flush at a time, even if several screens mount at once —
+// otherwise a queued bill could be inserted twice.
+let syncing = false;
+
 export function useBills() {
-  const [bills, setBills] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { data, error: loadError, initialLoading, refresh } = useResource(billsResource);
+  const bills = data || [];
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   useEffect(() => {
@@ -74,34 +85,25 @@ export function useBills() {
     };
   }, []);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const { data, error: err } = await supabase
-      .from('bills')
-      .select('*')
-      .order('bill_number', { ascending: false });
-    if (err) setError(err.message);
-    else setBills((data || []).map(fromRow));
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
   // Attempt to flush any locally-queued bills that failed to save earlier.
   const syncQueue = useCallback(async () => {
+    if (syncing) return;
     const queued = offlineQueue.getAll();
-    for (const entry of queued) {
-      try {
-        const { error: err } = await supabase.from('bills').insert(toRow(entry.bill));
-        if (!err) offlineQueue.remove(entry.localId);
-      } catch {
-        // still offline / still failing — leave in queue, try again next time
+    if (!queued.length) return;
+    syncing = true;
+    try {
+      for (const entry of queued) {
+        try {
+          const { error: err } = await withTimeout(supabase.from('bills').insert(toRow(entry.bill)));
+          if (!err) offlineQueue.remove(entry.localId);
+        } catch {
+          // still offline / still failing — leave in queue, try again next time
+        }
       }
+      refresh();
+    } finally {
+      syncing = false;
     }
-    if (queued.length) refresh();
   }, [refresh]);
 
   useEffect(() => {
@@ -110,56 +112,46 @@ export function useBills() {
 
   const saveBill = useCallback(async (billWithoutNumber) => {
     let billNumber = billWithoutNumber.billNumber;
-    try {
-      if (!billNumber) {
-        billNumber = await withTimeout(reserveNextBillNumber());
-      }
-      const bill = { ...billWithoutNumber, billNumber };
+    const insert = async (bill) => {
       const { data: inserted, error: err } = await withTimeout(
         supabase.from('bills').insert(toRow(bill)).select().single()
       );
-      if (err) {
-        // Duplicate bill number race — retry once with a fresh number.
-        if (err.code === '23505') {
-          const retryNumber = await withTimeout(reserveNextBillNumber());
-          const retryBill = { ...bill, billNumber: retryNumber };
-          const { data: retryInserted, error: err2 } = await withTimeout(
-            supabase.from('bills').insert(toRow(retryBill)).select().single()
-          );
-          if (err2) throw err2;
-          // The insert already succeeded — that's the save. Refresh the
-          // list in the background; don't make the button wait on it.
-          refresh();
-          return { ok: true, bill: fromRow(retryInserted) };
-        }
-        throw err;
+      return { inserted, err };
+    };
+    try {
+      if (!billNumber) billNumber = await withTimeout(reserveNextBillNumber());
+      let { inserted, err } = await insert({ ...billWithoutNumber, billNumber });
+      // Duplicate bill number race — retry once with a fresh number.
+      if (err && err.code === '23505') {
+        const retryNumber = await withTimeout(reserveNextBillNumber());
+        ({ inserted, err } = await insert({ ...billWithoutNumber, billNumber: retryNumber }));
       }
+      if (err) throw err;
+      const saved = fromRow(inserted);
+      // Show it everywhere immediately; confirm with a quiet refresh.
+      billsResource.mutate((list) => [saved, ...(list || []).filter((b) => b.id !== saved.id)]);
       refresh();
-      return { ok: true, bill: fromRow(inserted) };
+      return { ok: true, bill: saved };
     } catch (err) {
       // Network/Supabase failure — never lose the admin's typed data.
       // Queue locally (with a temporary number if none was reserved) and
       // report a friendly, non-technical error with a retry action.
       const fallbackNumber = billNumber || `TEMP-${Date.now()}`;
       offlineQueue.add({ ...billWithoutNumber, billNumber: fallbackNumber });
-      return {
-        ok: false,
-        queued: true,
-        reason: "Couldn't save — check your connection and try again.",
-        detail: err.message,
-      };
+      return { ok: false, queued: true, reason: friendlyError(err, 'save') };
     }
   }, [refresh]);
 
   const search = useCallback((query) => {
     if (!query) return bills;
-    const q = query.toLowerCase();
+    const ql = query.toLowerCase();
     return bills.filter((b) =>
       [b.billNumber, b.senderName, b.receiverName, b.destination, b.substanceType]
         .filter(Boolean)
-        .some((field) => String(field).toLowerCase().includes(q))
+        .some((field) => String(field).toLowerCase().includes(ql))
     );
   }, [bills]);
 
-  return { bills, loading, error, isOnline, refresh, saveBill, search, syncQueue };
+  const error = loadError && !data ? friendlyError(loadError) : null;
+  return { bills, loading: initialLoading, error, isOnline, refresh, saveBill, search, syncQueue };
 }

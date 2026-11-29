@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useCustomers } from '../hooks/useCustomers';
 import { useToast } from '../components/Toast';
+import ErrorBanner from '../components/ErrorBanner';
 import GuardedInput from '../components/GuardedInput';
 import PhoneField from '../components/PhoneField';
 import FieldError from '../components/FieldError';
@@ -11,7 +12,7 @@ import { sanitizePhone, validatePhone } from '../lib/validateBill';
 import { sanitizeName } from '../lib/inputFormat';
 
 export default function SavedCustomersPage() {
-  const { customers, loading, error, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
+  const { customers, loading, error, refresh, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -58,7 +59,7 @@ export default function SavedCustomersPage() {
         })
       : await addCustomer(form);
     if (res?.ok) toast.success(editing ? 'Customer updated' : 'Customer added');
-    else toast.error(`Couldn't save — ${res?.reason || 'try again'}`);
+    else toast.error(res?.reason || "Couldn't save right now. Please try again.");
     setShowForm(false);
   }
 
@@ -76,7 +77,7 @@ export default function SavedCustomersPage() {
         <input type="search" placeholder="Search customers…" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner message={error} onRetry={refresh} />
       {loading && <div className="empty-state">Loading…</div>}
       {!loading && filtered.length === 0 && <div className="empty-state">No customers found.</div>}
 
@@ -100,7 +101,7 @@ export default function SavedCustomersPage() {
                 if (!window.confirm(`Delete customer "${c.name}"?`)) return;
                 const res = await deleteCustomer(c.id);
                 if (res.ok) toast.success(`${c.name} deleted`);
-                else toast.error(`Couldn't delete — ${res.reason}`);
+                else toast.error(res.reason);
               }}
             >
               <Icon name="trash" size={16} />

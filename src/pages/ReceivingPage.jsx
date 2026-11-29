@@ -8,7 +8,8 @@
 // moves it from Pending to Delivered instantly. The full browsable record
 // of everything received also lives under History -> Receiving.
 import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
+import ErrorBanner from '../components/ErrorBanner';
 import { useDeliveries } from '../hooks/useDeliveries';
 import { useSettings } from '../hooks/useSettings';
 import DeliveryForm from '../components/DeliveryForm';
@@ -27,10 +28,9 @@ const FILTERS = [
 ];
 
 const tabMotion = {
-  initial: { opacity: 0, y: 6 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -6 },
-  transition: { duration: 0.18 },
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  transition: { duration: 0.14 },
 };
 
 export default function ReceivingPage({ branch }) {
@@ -39,7 +39,7 @@ export default function ReceivingPage({ branch }) {
   const [query, setQuery] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const toast = useToast();
-  const { deliveries, inventory, delivered, loading, error, addDelivery, markDelivered, markPending, search } = useDeliveries();
+  const { deliveries, inventory, delivered, loading, error, refresh, addDelivery, markDelivered, markPending, search } = useDeliveries();
   const { presets } = useSettings();
 
   const lists = { all: deliveries, pending: inventory, delivered };
@@ -70,7 +70,7 @@ export default function ReceivingPage({ branch }) {
     const d = deliveries.find((x) => x.id === id);
     const res = await markDelivered(id);
     if (res.ok) toast.success(`${d?.receiverName || 'Order'} marked delivered`);
-    else toast.error("Couldn't update — check your connection");
+    else toast.error(res.reason);
   }
 
   async function handleMarkPending(id) {
@@ -83,7 +83,7 @@ export default function ReceivingPage({ branch }) {
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
       <header className="page-head">
         <div>
-          <h1 className="page-title">Receiving <span className="ur">/ موصولی</span></h1>
+          <h1 className="page-title">Receiving <span className="ur">موصولی</span></h1>
           <p className="page-sub">Goods arriving from other companies, until they're handed over</p>
         </div>
       </header>
@@ -98,19 +98,19 @@ export default function ReceivingPage({ branch }) {
             onClick={() => setTab(t.id)}
             type="button"
           >
-            {tab === t.id && <motion.span layoutId="recv-tab" className="segment-pill" transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }} />}
+            {tab === t.id && <motion.span layoutId="recv-tab" className="segment-pill" transition={{ type: 'spring', bounce: 0, duration: 0.22 }} />}
             <span className="segment-label">
-              {t.label} <span className="ur">/ {t.ur}</span>
+              {t.label} <span className="ur">{t.ur}</span>
               {t.id === 'inventory' && inventory.length > 0 && <span className="count-chip">{inventory.length}</span>}
             </span>
           </button>
         ))}
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner message={error} onRetry={refresh} />
 
-      <AnimatePresence mode="wait">
-        {tab === 'add' ? (
+      {/* Tabs swap instantly — no waiting on an exit animation. */}
+      {tab === 'add' ? (
           <motion.div key="add" {...tabMotion}>
             <DeliveryForm presets={presets} onSubmit={handleAdd} submitting={submitting} branchId={branch?.id} />
           </motion.div>
@@ -154,24 +154,15 @@ export default function ReceivingPage({ branch }) {
               </div>
             )}
 
-            <motion.div layout className="list">
-              <AnimatePresence initial={false}>
-                {results.map((d) => (
-                  <motion.div
-                    key={d.id}
-                    layout
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: 24, transition: { duration: 0.2 } }}
-                  >
-                    <DeliveryListItem delivery={d} onMarkDelivered={handleMarkDelivered} onMarkPending={handleMarkPending} />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </motion.div>
+            {/* Plain list — no per-row layout animation (that was the main
+                source of jank on long lists on budget phones). */}
+            <div className="list">
+              {results.map((d) => (
+                <DeliveryListItem key={d.id} delivery={d} onMarkDelivered={handleMarkDelivered} onMarkPending={handleMarkPending} />
+              ))}
+            </div>
           </motion.div>
         )}
-      </AnimatePresence>
     </motion.div>
   );
 }

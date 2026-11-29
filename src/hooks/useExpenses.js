@@ -1,9 +1,10 @@
 // CRUD for one-off expenses and default recurring expenses (Revenue page).
-// If the tables don't exist yet (migration not run), `setupNeeded` is
-// true and the page shows how to fix it instead of an error.
-import { useCallback, useEffect, useState } from 'react';
+// Shared cache (see lib/store.js).
+import { useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { withTimeout } from '../lib/withTimeout';
+import { createResource, useResource, q } from '../lib/store';
+import { friendlyError } from '../lib/messages';
 
 function expenseFromRow(r) {
   return { id: r.id, category: r.category, amount: Number(r.amount), date: r.date, note: r.note || '', branchId: r.branch_id, createdAt: r.created_at };
@@ -28,63 +29,45 @@ function isMissingTable(err) {
   return !!err && (err.code === '42P01' || err.code === 'PGRST205' || /does not exist|could not find the table/i.test(err.message || ''));
 }
 
+export const expensesResource = createResource(async () => {
+  const [exp, rec] = await Promise.all([
+    supabase.from('expenses').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
+    supabase.from('recurring_expenses').select('*').order('created_at', { ascending: true }),
+  ]);
+  if (isMissingTable(exp.error) || isMissingTable(rec.error)) return { expenses: [], recurring: [], unavailable: true };
+  if (exp.error || rec.error) throw exp.error || rec.error;
+  return { expenses: (exp.data || []).map(expenseFromRow), recurring: (rec.data || []).map(recurringFromRow), unavailable: false };
+});
+
 export function useExpenses() {
-  const [expenses, setExpenses] = useState([]);
-  const [recurring, setRecurring] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [setupNeeded, setSetupNeeded] = useState(false);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [exp, rec] = await withTimeout(Promise.all([
-        supabase.from('expenses').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
-        supabase.from('recurring_expenses').select('*').order('created_at', { ascending: true }),
-      ]));
-      if (isMissingTable(exp.error) || isMissingTable(rec.error)) {
-        setSetupNeeded(true);
-      } else if (exp.error || rec.error) {
-        setError((exp.error || rec.error).message);
-      } else {
-        setSetupNeeded(false);
-        setExpenses((exp.data || []).map(expenseFromRow));
-        setRecurring((rec.data || []).map(recurringFromRow));
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { data, error: loadError, initialLoading, refresh } = useResource(expensesResource);
 
   // One wrapper for every write: timeout, friendly error, refresh after.
-  const run = useCallback(async (op) => {
+  const run = useCallback(async (op, action = 'save') => {
     try {
-      const { error: err } = await withTimeout(op());
-      if (err) return { ok: false, reason: err.message };
-      refresh();
+      await q(withTimeout(op()));
+      await refresh();
       return { ok: true };
     } catch (err) {
-      return { ok: false, reason: err.message };
+      return { ok: false, reason: friendlyError(err, action) };
     }
   }, [refresh]);
 
   const addExpense = useCallback((e) => run(() => supabase.from('expenses').insert(expenseToRow(e))), [run]);
   const updateExpense = useCallback((id, e) => run(() => supabase.from('expenses').update(expenseToRow(e)).eq('id', id)), [run]);
-  const deleteExpense = useCallback((id) => run(() => supabase.from('expenses').delete().eq('id', id)), [run]);
+  const deleteExpense = useCallback((id) => run(() => supabase.from('expenses').delete().eq('id', id), 'delete'), [run]);
 
   const addRecurring = useCallback((r) => run(() => supabase.from('recurring_expenses').insert(recurringToRow(r))), [run]);
   const updateRecurring = useCallback((id, r) => run(() => supabase.from('recurring_expenses').update(recurringToRow(r)).eq('id', id)), [run]);
-  const deleteRecurring = useCallback((id) => run(() => supabase.from('recurring_expenses').delete().eq('id', id)), [run]);
+  const deleteRecurring = useCallback((id) => run(() => supabase.from('recurring_expenses').delete().eq('id', id), 'delete'), [run]);
 
   return {
-    expenses, recurring, loading, error, setupNeeded, refresh,
+    expenses: data?.expenses || [],
+    recurring: data?.recurring || [],
+    loading: initialLoading,
+    error: loadError && !data ? friendlyError(loadError) : null,
+    setupNeeded: !!data?.unavailable,
+    refresh,
     addExpense, updateExpense, deleteExpense,
     addRecurring, updateRecurring, deleteRecurring,
   };

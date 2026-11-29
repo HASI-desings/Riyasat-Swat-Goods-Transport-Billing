@@ -8,7 +8,11 @@ import ShareActions from '../components/ShareActions';
 import FloatingDock, { DockButton } from '../components/FloatingDock';
 import Icon from '../components/Icon';
 import { formatBillNumber } from '../lib/billNumber';
+import { friendlyError } from '../lib/messages';
+import ErrorBanner from '../components/ErrorBanner';
 import { supabase } from '../lib/supabaseClient';
+import { withTimeout } from '../lib/withTimeout';
+import { billsResource } from '../hooks/useBills';
 import { draftStorage, lastSavedStorage } from '../lib/storage';
 
 export default function SlipPreviewPage() {
@@ -16,16 +20,25 @@ export default function SlipPreviewPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const slipRef = useRef(null);
-  const [bill, setBill] = useState(location.state?.bill || null);
-  const [loading, setLoading] = useState(!location.state?.bill);
+  // Instant when we came from a list (router state) or the bill is already
+  // in the shared cache; only a cold direct link has to fetch.
+  const initial = location.state?.bill || billsResource.getState().data?.find((b) => b.id === billId) || null;
+  const [bill, setBill] = useState(initial);
+  const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (bill) return;
     (async () => {
       setLoading(true);
-      const { data, error: err } = await supabase.from('bills').select('*').eq('id', billId).maybeSingle();
-      if (err) setError(err.message);
+      let data = null;
+      let err = null;
+      try {
+        ({ data, error: err } = await withTimeout(supabase.from('bills').select('*').eq('id', billId).maybeSingle()));
+      } catch (e) {
+        err = e;
+      }
+      if (err) setError(friendlyError(err));
       else if (data) {
         setBill({
           id: data.id,
@@ -50,14 +63,14 @@ export default function SlipPreviewPage() {
           total: data.total_amount,
         });
       } else {
-        setError('Bill not found.');
+        setError('This bill could not be found.');
       }
       setLoading(false);
     })();
   }, [billId, bill]);
 
-  if (loading) return <div className="empty-state">Loading bill…</div>;
-  if (error) return <div className="banner banner-error">{error}</div>;
+  if (loading) return <div className="page-skeleton" aria-label="Loading bill"><span /><span /><span /></div>;
+  if (error) return <ErrorBanner message={error} onRetry={() => window.location.reload()} />;
   if (!bill) return null;
 
   // Remember where we came from so the back link returns there — history

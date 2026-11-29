@@ -1,17 +1,40 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, NavLink } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { credentialsMissing, checkSupabaseConnection, supabase } from './lib/supabaseClient';
+import { motion } from 'framer-motion';
+import { credentialsMissing, supabase } from './lib/supabaseClient';
 import { useBranch } from './hooks/useBranch';
 import BranchSelector from './components/BranchSelector';
 import AdminLogin from './components/AdminLogin';
 import NewBillPage from './pages/NewBillPage';
-import SlipPreviewPage from './pages/SlipPreviewPage';
-import SavedCustomersPage from './pages/SavedCustomersPage';
-import BillHistoryPage from './pages/BillHistoryPage';
-import SettingsPage from './pages/SettingsPage';
-import ReceivingPage from './pages/ReceivingPage';
-import RevenuePage from './pages/RevenuePage';
+import { prefetchAll } from './lib/store';
+import { billsResource } from './hooks/useBills';
+import { deliveriesResource } from './hooks/useDeliveries';
+import { customersResource } from './hooks/useCustomers';
+import { settingsResource } from './hooks/useSettings';
+import { expensesResource } from './hooks/useExpenses';
+
+// Pages other than New Bill load on demand (smaller first download), and
+// are pre-loaded in the background right after sign-in so switching tabs
+// never waits.
+const pageLoaders = {
+  slip: () => import('./pages/SlipPreviewPage'),
+  customers: () => import('./pages/SavedCustomersPage'),
+  history: () => import('./pages/BillHistoryPage'),
+  settings: () => import('./pages/SettingsPage'),
+  receiving: () => import('./pages/ReceivingPage'),
+  revenue: () => import('./pages/RevenuePage'),
+};
+const SlipPreviewPage = lazy(pageLoaders.slip);
+const SavedCustomersPage = lazy(pageLoaders.customers);
+const BillHistoryPage = lazy(pageLoaders.history);
+const SettingsPage = lazy(pageLoaders.settings);
+const ReceivingPage = lazy(pageLoaders.receiving);
+const RevenuePage = lazy(pageLoaders.revenue);
+
+function whenIdle(fn) {
+  if ('requestIdleCallback' in window) window.requestIdleCallback(fn, { timeout: 1500 });
+  else setTimeout(fn, 300);
+}
 
 const ICONS = {
   bill: (
@@ -79,40 +102,49 @@ function NavLinks() {
   ));
 }
 
+// Shown only if the app was deployed without its connection settings.
+// Worded for the person using the app, not for a developer.
 function SetupErrorScreen() {
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div className="card" style={{ maxWidth: 420 }}>
-        <h2>Setup needed</h2>
-        <p style={{ color: 'var(--slate-300)', fontSize: '0.9rem' }}>
-          This app can't connect to Supabase — the URL or anon key is missing
-          or invalid. Add <code>VITE_SUPABASE_URL</code> and{' '}
-          <code>VITE_SUPABASE_ANON_KEY</code> to your <code>.env</code> file
-          (or your Vercel project's Environment Variables), then reload.
-        </p>
-        <button className="btn btn-primary btn-block" onClick={() => window.location.reload()}>
-          Reload
+    <div className="center-screen">
+      <div className="card login-card">
+        <span className="brand-mark login-mark" aria-hidden="true">RS</span>
+        <h2>Can't open the app right now</h2>
+        <p className="sheet-lead">Please check your internet connection and try again. If this keeps happening, contact the person who set up this app.</p>
+        <button className="btn btn-primary btn-lg btn-block" onClick={() => window.location.reload()}>
+          Try again
         </button>
       </div>
     </div>
   );
 }
 
+function PageFallback() {
+  return <div className="page-skeleton" aria-hidden="true"><span /><span /><span /></div>;
+}
+
 export default function App() {
   const { branch, needsSelection, branches, selectBranch } = useBranch();
-  const [connection, setConnection] = useState({ checked: false, ok: true });
   const [session, setSession] = useState(undefined); // undefined = still checking
 
   useEffect(() => {
-    if (credentialsMissing) return;
-    checkSupabaseConnection().then((res) => setConnection({ checked: true, ...res }));
+    if (credentialsMissing) return undefined;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => setSession(sess));
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // Signed in: warm every data cache and every page in the background, so
+  // nothing the admin taps has to wait. (The old blocking "connection
+  // check" is gone — it made the app unusable offline.)
+  const signedIn = !!session;
+  useEffect(() => {
+    if (!signedIn) return;
+    prefetchAll([billsResource, deliveriesResource, customersResource, settingsResource, expensesResource]);
+    whenIdle(() => Object.values(pageLoaders).forEach((load) => load()));
+  }, [signedIn]);
+
   if (credentialsMissing) return <SetupErrorScreen />;
-  if (connection.checked && !connection.ok) return <SetupErrorScreen />;
   if (session === undefined) return null; // brief check, avoids a login flash
   if (!session) return <AdminLogin onSignedIn={setSession} />;
 
@@ -132,7 +164,7 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        <AnimatePresence mode="wait">
+        <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<NewBillPage branch={branch} />} />
             <Route path="/preview/:billId" element={<SlipPreviewPage branch={branch} />} />
@@ -142,7 +174,7 @@ export default function App() {
             <Route path="/receiving" element={<ReceivingPage branch={branch} />} />
             <Route path="/revenue" element={<RevenuePage branch={branch} />} />
           </Routes>
-        </AnimatePresence>
+        </Suspense>
       </main>
 
       <nav className="tab-bar" aria-label="Main">

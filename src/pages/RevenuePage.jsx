@@ -12,6 +12,7 @@ import { useExpenses } from '../hooks/useExpenses';
 import { useToast } from '../components/Toast';
 import { BranchTabs, branchLabel, matchesBranch } from '../components/BranchFilter';
 import Icon from '../components/Icon';
+import ErrorBanner from '../components/ErrorBanner';
 import { ExpenseSheet, RecurringSheet } from '../components/ExpenseSheets';
 import { formatPKR } from '../lib/calculateTotal';
 import { formatBillNumber } from '../lib/billNumber';
@@ -152,24 +153,24 @@ export default function RevenuePage({ branch }) {
     if (res.ok) {
       toast.success(sheet.item ? 'Expense updated' : `${categoryLabel(form.category)} expense added`);
       setSheet(null);
-    } else toast.error(`Couldn't save — ${res.reason}`);
+    } else toast.error(res.reason);
   }
   async function saveRecurring(form) {
     const res = sheet.item ? await exp.updateRecurring(sheet.item.id, form) : await exp.addRecurring(form);
     if (res.ok) {
       toast.success(sheet.item ? 'Recurring expense updated' : `${form.name} added`);
       setSheet(null);
-    } else toast.error(`Couldn't save — ${res.reason}`);
+    } else toast.error(res.reason);
   }
   async function removeExpense(item) {
     if (!window.confirm(`Delete this ${categoryLabel(item.category)} expense of ${formatPKR(item.amount)}?`)) return;
     const res = await exp.deleteExpense(item.id);
-    if (res.ok) { toast.success('Expense deleted'); setSheet(null); } else toast.error(`Couldn't delete — ${res.reason}`);
+    if (res.ok) { toast.success('Expense deleted'); setSheet(null); } else toast.error(res.reason);
   }
   async function removeRecurring(item) {
     if (!window.confirm(`Delete "${item.name}"? It will stop counting toward expenses, including past months.`)) return;
     const res = await exp.deleteRecurring(item.id);
-    if (res.ok) { toast.success('Recurring expense deleted'); setSheet(null); } else toast.error(`Couldn't delete — ${res.reason}`);
+    if (res.ok) { toast.success('Recurring expense deleted'); setSheet(null); } else toast.error(res.reason);
   }
 
   const periodLabel = PERIODS.find((p) => p.id === period)?.label;
@@ -187,13 +188,9 @@ export default function RevenuePage({ branch }) {
       <Segmented items={TABS} value={tab} onChange={setTab} layoutId="rev-tab" />
 
       {exp.setupNeeded && (
-        <div className="banner banner-offline">
-          Expense tracking needs a one-time database update. Run
-          <code> supabase/migrations/20261128_branches_and_expenses.sql </code>
-          in the Supabase SQL editor, then reload. Income below still works.
-        </div>
+        <div className="banner banner-offline">Expenses aren't available right now. Income is shown below.</div>
       )}
-      {exp.error && <div className="banner banner-error">{exp.error}</div>}
+      <ErrorBanner message={exp.error} onRetry={exp.refresh} />
 
       <AnimatePresence mode="wait">
         {tab === 'overview' && (

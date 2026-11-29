@@ -1,63 +1,39 @@
-// Substance presets + misc device settings. Presets are seeded from
-// defaultPresets.js and overridden/extended via Supabase `settings` row
-// (single-admin app, one settings record).
-import { useCallback, useEffect, useState } from 'react';
+// Substance presets. Seeded from defaultPresets.js and stored in the single
+// Supabase `settings` row. Shared cache — fetched once, not on every page
+// (it used to be re-fetched by New Bill, Receiving and Settings each time).
+import { useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { createResource, useResource, q } from '../lib/store';
 import { defaultPresets } from '../data/defaultPresets';
 
+export const settingsResource = createResource(async () => {
+  const row = await q(supabase.from('settings').select('*').limit(1).maybeSingle());
+  if (row) return row;
+  // No settings row yet — create the single admin settings record.
+  return q(supabase.from('settings').insert({ substance_presets: defaultPresets }).select().single());
+}, { staleMs: 5 * 60000 });
+
 export function useSettings() {
-  const [presets, setPresets] = useState(defaultPresets);
-  const [settingsId, setSettingsId] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const { data, error: err } = await supabase.from('settings').select('*').limit(1).maybeSingle();
-    if (err) {
-      setError(err.message);
-    } else if (data) {
-      setSettingsId(data.id);
-      setPresets(data.substance_presets?.length ? data.substance_presets : defaultPresets);
-    } else {
-      // No settings row yet — create the single admin settings record.
-      const { data: created, error: createErr } = await supabase
-        .from('settings')
-        .insert({ substance_presets: defaultPresets })
-        .select()
-        .single();
-      if (!createErr) {
-        setSettingsId(created.id);
-        setPresets(created.substance_presets);
-      }
-    }
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { data, initialLoading, refresh } = useResource(settingsResource);
+  const presets = data?.substance_presets?.length ? data.substance_presets : defaultPresets;
 
   const savePresets = useCallback(async (nextPresets) => {
-    setPresets(nextPresets);
-    if (!settingsId) return { ok: false, reason: 'no-settings-row' };
-    const { error: err } = await supabase
-      .from('settings')
-      .update({ substance_presets: nextPresets })
-      .eq('id', settingsId);
-    return { ok: !err, reason: err?.message };
-  }, [settingsId]);
+    const current = settingsResource.getState().data;
+    settingsResource.mutate((row) => ({ ...(row || {}), substance_presets: nextPresets }));
+    if (!current?.id) return { ok: false };
+    const { error: err } = await supabase.from('settings').update({ substance_presets: nextPresets }).eq('id', current.id);
+    if (err) settingsResource.mutate(current);
+    return { ok: !err };
+  }, []);
 
   const addPreset = useCallback((name) => {
     if (!name?.trim()) return;
-    const next = [...new Set([...presets, name.trim()])];
-    savePresets(next);
+    savePresets([...new Set([...presets, name.trim()])]);
   }, [presets, savePresets]);
 
   const removePreset = useCallback((name) => {
     savePresets(presets.filter((p) => p !== name));
   }, [presets, savePresets]);
 
-  return { presets, loading, error, addPreset, removePreset, refresh };
+  return { presets, loading: initialLoading, error: null, addPreset, removePreset, refresh };
 }
