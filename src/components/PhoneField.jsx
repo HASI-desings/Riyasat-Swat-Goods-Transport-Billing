@@ -3,7 +3,8 @@
 // pasted; "fewer than 11" is reported on blur (not while still typing).
 import React from 'react';
 import FieldError from './FieldError';
-import { PHONE_LENGTH, sanitizePhone } from '../lib/validateBill';
+import GuardedInput from './GuardedInput';
+import { PHONE_LENGTH } from '../lib/validateBill';
 
 export default function PhoneField({
   label,
@@ -25,21 +26,16 @@ export default function PhoneField({
         {label}
         <span className={`digit-count${count === PHONE_LENGTH ? ' complete' : ''}`}>{count}/{PHONE_LENGTH}</span>
       </label>
-      <input
-        id={field}
-        ref={inputRef}
-        data-field={field}
-        type="tel"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        autoComplete="tel"
-        enterKeyHint="next"
+      <GuardedInput
+        kind="phone"
+        field={field}
+        inputRef={inputRef}
         value={value}
         placeholder={placeholder}
         disabled={disabled}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
-        onChange={(e) => onChange(sanitizePhone(e.target.value))}
+        onChange={onChange}
         onBlur={onBlur}
       />
       <FieldError id={errorId} message={error} />

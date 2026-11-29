@@ -3,6 +3,12 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useCustomers } from '../hooks/useCustomers';
 import { useToast } from '../components/Toast';
+import GuardedInput from '../components/GuardedInput';
+import PhoneField from '../components/PhoneField';
+import FieldError from '../components/FieldError';
+import Icon from '../components/Icon';
+import { sanitizePhone, validatePhone } from '../lib/validateBill';
+import { sanitizeName } from '../lib/inputFormat';
 
 export default function SavedCustomersPage() {
   const { customers, loading, error, addCustomer, updateCustomer, deleteCustomer } = useCustomers();
@@ -11,6 +17,7 @@ export default function SavedCustomersPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: '', phone: '', defaultDestination: '' });
+  const [formErrors, setFormErrors] = useState({});
 
   const filtered = useMemo(() => {
     if (!query) return customers;
@@ -20,19 +27,29 @@ export default function SavedCustomersPage() {
 
   function openNew() {
     setEditing(null);
+    setFormErrors({});
     setForm({ name: '', phone: '', defaultDestination: '' });
     setShowForm(true);
   }
 
   function openEdit(c) {
     setEditing(c);
-    setForm({ name: c.name, phone: c.phone || '', defaultDestination: c.default_destination || '' });
+    setFormErrors({});
+    // Older records may hold "0345-1234567" or digits in names — clean them.
+    setForm({ name: sanitizeName(c.name), phone: sanitizePhone(c.phone || ''), defaultDestination: c.default_destination || '' });
     setShowForm(true);
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    const errs = {};
+    if (!form.name.trim()) errs.name = 'Name is required';
+    if (form.phone) {
+      const pe = validatePhone(form.phone);
+      if (pe) errs.phone = pe;
+    }
+    setFormErrors(errs);
+    if (Object.keys(errs).length) return;
     const res = editing
       ? await updateCustomer(editing.id, {
           name: form.name,
@@ -52,7 +69,7 @@ export default function SavedCustomersPage() {
           <h1 className="page-title">Customers</h1>
           <p className="page-sub">Saved senders, most used first</p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={openNew}>+ Add Customer</button>
+        <button className="btn btn-primary btn-sm" onClick={openNew}><Icon name="plus" size={16} strokeWidth={2.6} /> Add Customer</button>
       </header>
 
       <div className="field search-field">
@@ -71,16 +88,24 @@ export default function SavedCustomersPage() {
               {c.phone || 'No phone'}{c.default_destination ? ` · ${c.default_destination}` : ''} · used {c.times_used || 0}×
             </div>
           </div>
-          <button
-            className="btn btn-danger btn-sm"
-            onClick={async () => {
-              const res = await deleteCustomer(c.id);
-              if (res.ok) toast.success(`${c.name} deleted`);
-              else toast.error(`Couldn't delete — ${res.reason}`);
-            }}
-          >
-            Delete
-          </button>
+          <div className="row-actions">
+            <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => openEdit(c)} aria-label={`Edit ${c.name}`}>
+              <Icon name="edit" size={16} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger btn-icon btn-sm"
+              aria-label={`Delete ${c.name}`}
+              onClick={async () => {
+                if (!window.confirm(`Delete customer "${c.name}"?`)) return;
+                const res = await deleteCustomer(c.id);
+                if (res.ok) toast.success(`${c.name} deleted`);
+                else toast.error(`Couldn't delete — ${res.reason}`);
+              }}
+            >
+              <Icon name="trash" size={16} />
+            </button>
+          </div>
         </div>
       ))}
 
@@ -96,21 +121,31 @@ export default function SavedCustomersPage() {
           >
             <div className="sheet-grip" aria-hidden="true" />
             <h2>{editing ? 'Edit Customer' : 'Add Customer'}</h2>
-            <div className="field">
-              <label>Name</label>
-              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            <div className={`field${formErrors.name ? ' has-error' : ''}`}>
+              <label htmlFor="cust-name">Name <b className="req">*</b></label>
+              <GuardedInput
+                kind="name"
+                field="cust-name"
+                value={form.name}
+                aria-invalid={!!formErrors.name}
+                onChange={(v) => { setForm({ ...form, name: v }); if (formErrors.name && v.trim()) setFormErrors({ ...formErrors, name: null }); }}
+              />
+              <FieldError message={formErrors.name} />
             </div>
+            <PhoneField
+              field="cust-phone"
+              label="Mobile (optional)"
+              value={form.phone}
+              error={formErrors.phone}
+              onChange={(v) => { setForm({ ...form, phone: v }); if (formErrors.phone && !validatePhone(v)) setFormErrors({ ...formErrors, phone: null }); }}
+            />
             <div className="field">
-              <label>Phone (optional)</label>
-              <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Default Destination (optional)</label>
-              <input type="text" value={form.defaultDestination} onChange={(e) => setForm({ ...form, defaultDestination: e.target.value })} />
+              <label htmlFor="cust-dest">Default Destination (optional)</label>
+              <input id="cust-dest" type="text" value={form.defaultDestination} onChange={(e) => setForm({ ...form, defaultDestination: e.target.value })} />
             </div>
             <div className="sheet-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">Save</button>
+              <button type="submit" className="btn btn-primary"><Icon name="check" size={17} /> Save</button>
             </div>
           </motion.form>
         </div>

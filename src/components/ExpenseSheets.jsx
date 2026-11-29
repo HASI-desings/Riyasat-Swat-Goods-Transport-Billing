@@ -5,9 +5,11 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import DatePicker from './DatePicker';
 import FieldError from './FieldError';
+import GuardedInput from './GuardedInput';
 import { branches } from '../data/defaultPresets';
 import { EXPENSE_CATEGORIES, FREQUENCIES } from '../lib/revenue';
 import { todayISO } from '../lib/dates';
+import Icon from './Icon';
 
 const RECURRING_PRESETS = ['Rent', 'Electricity bill', 'Gas bill', 'WiFi', 'Salaries'];
 
@@ -28,7 +30,9 @@ function Sheet({ title, onClose, onSubmit, children, submitLabel, saving, onDele
         {children}
         <div className="sheet-actions">
           {onDelete && (
-            <button type="button" className="btn btn-danger" onClick={onDelete}>Delete</button>
+            <button type="button" className="btn btn-danger btn-icon" onClick={onDelete} aria-label="Delete">
+              <Icon name="trash" />
+            </button>
           )}
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className={`btn btn-primary${saving ? ' is-loading' : ''}`}>
@@ -46,16 +50,7 @@ function AmountInput({ value, onChange, error }) {
       <label htmlFor="exp-amount">Amount (PKR) <b className="req">*</b></label>
       <div className="input-prefix">
         <span>Rs.</span>
-        <input
-          id="exp-amount"
-          type="number"
-          inputMode="decimal"
-          min="0"
-          value={value}
-          placeholder="0"
-          aria-invalid={!!error}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <GuardedInput kind="decimal" field="exp-amount" value={value} placeholder="0" aria-invalid={!!error} onChange={onChange} />
       </div>
       <FieldError message={error} />
     </div>

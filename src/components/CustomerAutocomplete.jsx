@@ -3,6 +3,8 @@
 // doesn't match an existing one.
 import React, { useMemo, useState } from 'react';
 import FieldError from './FieldError';
+import GuardedInput from './GuardedInput';
+import Icon from './Icon';
 
 export default function CustomerAutocomplete({
   value,
@@ -28,17 +30,14 @@ export default function CustomerAutocomplete({
   return (
     <div className={`field${error ? ' has-error' : ''}`} style={{ position: 'relative' }}>
       <label htmlFor={field}>{label}</label>
-      <input
-        id={field}
-        data-field={field}
-        type="text"
+      <GuardedInput
+        kind="name"
+        field={field}
         value={value}
         placeholder="e.g. Ahmed Traders"
-        autoComplete="off"
-        enterKeyHint="next"
         disabled={disabled}
         aria-invalid={!!error}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 150)}
       />
@@ -63,8 +62,8 @@ export default function CustomerAutocomplete({
       )}
       <FieldError message={error} />
       {value && !exactMatch && !focused && onSaveNew && !disabled && (
-        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onSaveNew(value)}>
-          + Save "{value}" as a fixed customer
+        <button type="button" className="btn btn-soft btn-sm save-customer-btn" onClick={() => onSaveNew(value)}>
+          <Icon name="plus" size={15} /> Save “{value}” as a customer
         </button>
       )}
     </div>
