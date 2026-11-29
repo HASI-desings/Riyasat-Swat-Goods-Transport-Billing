@@ -10,7 +10,8 @@ import { useBills } from '../hooks/useBills';
 import { useDeliveries } from '../hooks/useDeliveries';
 import { useExpenses } from '../hooks/useExpenses';
 import { useToast } from '../components/Toast';
-import BranchFilter, { branchLabel, matchesBranch } from '../components/BranchFilter';
+import { BranchTabs, branchLabel, matchesBranch } from '../components/BranchFilter';
+import Icon from '../components/Icon';
 import { ExpenseSheet, RecurringSheet } from '../components/ExpenseSheets';
 import { formatPKR } from '../lib/calculateTotal';
 import { formatBillNumber } from '../lib/billNumber';
@@ -182,10 +183,8 @@ export default function RevenuePage({ branch }) {
         </div>
       </header>
 
-      <div className="toolbar">
-        <Segmented items={TABS} value={tab} onChange={setTab} layoutId="rev-tab" />
-        <BranchFilter value={branchFilter} onChange={setBranchFilter} id="rev-branch" />
-      </div>
+      <BranchTabs value={branchFilter} onChange={setBranchFilter} layoutId="rev-branch" />
+      <Segmented items={TABS} value={tab} onChange={setTab} layoutId="rev-tab" />
 
       {exp.setupNeeded && (
         <div className="banner banner-offline">
@@ -265,7 +264,7 @@ export default function RevenuePage({ branch }) {
             <div className="row-between">
               <Segmented items={PERIODS} value={period} onChange={setPeriod} layoutId="rev-period-ex" compact />
               <button type="button" className="btn btn-primary btn-sm" disabled={exp.setupNeeded} onClick={() => setSheet({ type: 'expense' })}>
-                + Add expense
+                <Icon name="plus" size={16} strokeWidth={2.6} /> Add expense
               </button>
             </div>
             <TotalBar label={`Expense · ${periodLabel}`} amount={sumAmounts(expenseList)} tone="expense" count={expenseList.length} />
@@ -301,7 +300,7 @@ export default function RevenuePage({ branch }) {
                   <span className="card-hint">Rent, bills, WiFi — counted automatically on each due date</span>
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" disabled={exp.setupNeeded} onClick={() => setSheet({ type: 'recurring' })}>
-                  + New
+                  <Icon name="plus" size={15} strokeWidth={2.6} /> New
                 </button>
               </div>
               {recurringInBranch.length === 0 ? (

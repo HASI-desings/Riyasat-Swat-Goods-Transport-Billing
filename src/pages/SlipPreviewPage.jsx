@@ -1,11 +1,13 @@
 // Screen 2 — clean printable layout using SlipTemplate, with Print /
 // WhatsApp / Save-as-PNG actions.
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import SlipTemplate from '../components/SlipTemplate';
 import ShareActions from '../components/ShareActions';
-import NewBillFab from '../components/NewBillFab';
+import FloatingDock, { DockButton } from '../components/FloatingDock';
+import Icon from '../components/Icon';
+import { formatBillNumber } from '../lib/billNumber';
 import { supabase } from '../lib/supabaseClient';
 import { draftStorage, lastSavedStorage } from '../lib/storage';
 
@@ -63,7 +65,7 @@ export default function SlipPreviewPage() {
   const cameFromHistory = location.state?.from === 'history';
   const cameFromNew = location.state?.from === 'new';
   const backTo = location.state?.backTo || (cameFromHistory ? '/history' : '/');
-  const backLabel = location.state?.backLabel || (cameFromHistory ? '← History' : '← New Bill');
+  const backLabel = (location.state?.backLabel || (cameFromHistory ? 'History' : 'New Bill')).replace(/^←\s*/, '');
 
   function startNewBill() {
     lastSavedStorage.clear();
@@ -73,19 +75,31 @@ export default function SlipPreviewPage() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-      <div style={{ marginBottom: 14 }}>
-        <Link to={backTo} className="btn btn-ghost btn-sm back-link">{backLabel}</Link>
-      </div>
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Bill {formatBillNumber(bill.billNumber)}</h1>
+          <p className="page-sub">{bill.senderName} → {bill.receiverName}</p>
+        </div>
+      </header>
 
-      <div className="print-area">
-        <SlipTemplate ref={slipRef} bill={bill} />
-      </div>
-
-      <div style={{ marginTop: 16 }}>
+      <div className="slip-layout">
+        <div className="print-area slip-frame">
+          <SlipTemplate ref={slipRef} bill={bill} />
+        </div>
         <ShareActions slipRef={slipRef} bill={bill} />
       </div>
 
-      <NewBillFab show={cameFromNew} onClick={startNewBill} />
+      {/* Back (and New Bill after a fresh save) — bottom-right */}
+      <FloatingDock>
+        {cameFromNew && (
+          <DockButton key="new" onClick={startNewBill}>
+            <Icon name="plus" size={20} strokeWidth={2.6} /> New Bill
+          </DockButton>
+        )}
+        <DockButton key="back" variant="secondary" onClick={() => navigate(backTo)} delay={0.05} aria-label={`Back to ${backLabel}`}>
+          <Icon name="back" size={20} strokeWidth={2.6} /> Back to {backLabel}
+        </DockButton>
+      </FloatingDock>
     </motion.div>
   );
 }

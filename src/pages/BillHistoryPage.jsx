@@ -10,7 +10,9 @@ import { useDeliveries } from '../hooks/useDeliveries';
 import { formatBillNumber } from '../lib/billNumber';
 import { formatPKR } from '../lib/calculateTotal';
 import { formatDisplayDate } from '../lib/dates';
-import BranchFilter, { branchLabel, matchesBranch } from '../components/BranchFilter';
+import { BranchTabs, branchLabel, countByBranch, matchesBranch } from '../components/BranchFilter';
+import Icon from '../components/Icon';
+import { branches } from '../data/defaultPresets';
 import DeliveryListItem from '../components/DeliveryListItem';
 import { useToast } from '../components/Toast';
 
@@ -37,17 +39,48 @@ const TYPES = {
   },
 };
 
-function SendingHistory({ branchFilter }) {
-  const { bills, loading, error, search } = useBills();
-  const [query, setQuery] = useState('');
-  const results = useMemo(
-    () => search(query).filter((b) => matchesBranch(branchFilter, b.branchId)),
-    [search, query, branchFilter]
+function BranchSummary({ branchFilter, count, noun, amount }) {
+  const b = branches.find((x) => x.id === branchFilter);
+  return (
+    <motion.div key={branchFilter} className="branch-summary" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+      <div>
+        <div className="branch-summary-name">{b ? b.label : 'All Branches'}</div>
+        <div className="branch-summary-sub">{b ? b.address : 'Combined history of every branch'}</div>
+      </div>
+      <div className="branch-summary-stats">
+        <span className="num">{count} {noun}{count === 1 ? '' : 's'}</span>
+        {amount !== undefined && <strong className="num">{formatPKR(amount)}</strong>}
+      </div>
+    </motion.div>
   );
+}
+
+// Branch lives in the URL (?branch=...) so "Back" from a slip returns
+// to the same branch tab.
+function useBranchParam() {
+  const [params, setParams] = useSearchParams();
+  const value = params.get('branch') || 'all';
+  const set = (b) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (b === 'all') next.delete('branch');
+    else next.set('branch', b);
+    return next;
+  }, { replace: true });
+  return [value, set, params];
+}
+
+function SendingHistory() {
+  const { loading, error, search } = useBills();
+  const [query, setQuery] = useState('');
+  const [branchFilter, setBranchFilter, params] = useBranchParam();
+  const searched = useMemo(() => search(query), [search, query]);
+  const counts = useMemo(() => countByBranch(searched), [searched]);
+  const results = useMemo(() => searched.filter((b) => matchesBranch(branchFilter, b.branchId)), [searched, branchFilter]);
   const total = results.reduce((sum, b) => sum + Number(b.total || 0), 0);
 
   return (
     <>
+      <BranchTabs value={branchFilter} onChange={setBranchFilter} counts={counts} layoutId="hist-send-branch" />
       <div className="field search-field">
         <input
           type="search"
@@ -57,12 +90,7 @@ function SendingHistory({ branchFilter }) {
         />
       </div>
 
-      {!loading && (
-        <div className="list-summary">
-          <span>{results.length} bill{results.length === 1 ? '' : 's'}</span>
-          <strong className="num">{formatPKR(total)}</strong>
-        </div>
-      )}
+      {!loading && <BranchSummary branchFilter={branchFilter} count={results.length} noun="bill" amount={total} />}
 
       {error && <div className="banner banner-error">{error}</div>}
       {loading && <div className="empty-state">Loading…</div>}
@@ -73,7 +101,7 @@ function SendingHistory({ branchFilter }) {
           <Link
             key={b.id}
             to={`/preview/${b.id}`}
-            state={{ bill: b, from: 'history', backTo: '/history?type=sending' }}
+            state={{ bill: b, from: 'history', backTo: `/history?${params.toString()}`, backLabel: 'History' }}
             className="list-item bill-row"
           >
             <div className="bill-row-main">
@@ -95,14 +123,14 @@ function SendingHistory({ branchFilter }) {
   );
 }
 
-function ReceivingHistory({ branchFilter }) {
+function ReceivingHistory() {
   const toast = useToast();
   const { deliveries, loading, error, search, markDelivered, markPending } = useDeliveries();
   const [query, setQuery] = useState('');
-  const results = useMemo(
-    () => search(query, deliveries).filter((d) => matchesBranch(branchFilter, d.branchId)),
-    [search, query, deliveries, branchFilter]
-  );
+  const [branchFilter, setBranchFilter] = useBranchParam();
+  const searched = useMemo(() => search(query, deliveries), [search, query, deliveries]);
+  const counts = useMemo(() => countByBranch(searched), [searched]);
+  const results = useMemo(() => searched.filter((d) => matchesBranch(branchFilter, d.branchId)), [searched, branchFilter]);
   const pending = results.filter((d) => d.status === 'pending').length;
 
   async function onDelivered(id) {
@@ -118,6 +146,7 @@ function ReceivingHistory({ branchFilter }) {
 
   return (
     <>
+      <BranchTabs value={branchFilter} onChange={setBranchFilter} counts={counts} layoutId="hist-recv-branch" />
       <div className="field search-field">
         <input
           type="search"
@@ -127,10 +156,11 @@ function ReceivingHistory({ branchFilter }) {
         />
       </div>
 
-      {!loading && (
+      {!loading && <BranchSummary branchFilter={branchFilter} count={results.length} noun="order" />}
+      {!loading && results.length > 0 && (
         <div className="list-summary">
-          <span>{results.length} order{results.length === 1 ? '' : 's'}</span>
-          <span className="muted">{pending} pending · {results.length - pending} delivered</span>
+          <span className="status-badge status-pending">{pending} pending</span>
+          <span className="status-badge status-delivered">{results.length - pending} delivered</span>
         </div>
       )}
 
@@ -162,17 +192,19 @@ function ReceivingHistory({ branchFilter }) {
 export default function BillHistoryPage() {
   const [params, setParams] = useSearchParams();
   const type = TYPES[params.get('type')] ? params.get('type') : null;
-  const [branchFilter, setBranchFilter] = useState('all');
-
-  const choose = (t) => setParams(t ? { type: t } : {}, { replace: false });
+  // Switching Sending <-> Receiving keeps the chosen branch.
+  const choose = (t) => {
+    const branch = params.get('branch');
+    setParams(t ? { type: t, ...(branch ? { branch } : {}) } : {}, { replace: false });
+  };
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
       <header className="page-head">
         <div>
           {type && (
-            <button type="button" className="btn btn-ghost btn-sm back-link" onClick={() => choose(null)}>
-              ← All history
+            <button type="button" className="btn btn-soft btn-sm back-pill" onClick={() => choose(null)}>
+              <Icon name="back" size={15} strokeWidth={2.6} /> All history
             </button>
           )}
           <h1 className="page-title">History{type ? ` · ${TYPES[type].title}` : ''}</h1>
@@ -204,7 +236,7 @@ export default function BillHistoryPage() {
                 <span className="choice-icon">{t.icon}</span>
                 <span className="choice-title">{t.title} <span className="ur">/ {t.ur}</span></span>
                 <span className="choice-desc">{t.desc}</span>
-                <span className="choice-arrow" aria-hidden="true">→</span>
+                <span className="choice-arrow" aria-hidden="true"><Icon name="arrowRight" size={18} /></span>
               </motion.button>
             ))}
           </motion.div>
@@ -232,10 +264,9 @@ export default function BillHistoryPage() {
                   </button>
                 ))}
               </div>
-              <BranchFilter value={branchFilter} onChange={setBranchFilter} />
             </div>
 
-            {type === 'sending' ? <SendingHistory branchFilter={branchFilter} /> : <ReceivingHistory branchFilter={branchFilter} />}
+            {type === 'sending' ? <SendingHistory /> : <ReceivingHistory />}
           </motion.div>
         )}
       </AnimatePresence>
