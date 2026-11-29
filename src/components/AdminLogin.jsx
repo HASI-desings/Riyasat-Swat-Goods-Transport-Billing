@@ -23,8 +23,10 @@ export default function AdminLogin({ onSignedIn }) {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <form className="card" style={{ maxWidth: 380, width: '100%' }} onSubmit={handleSubmit}>
-        <h2>Riyasat Swat — Admin Sign In</h2>
+      <form className="card login-card" onSubmit={handleSubmit}>
+        <span className="brand-mark login-mark" aria-hidden="true">RS</span>
+        <h2>Admin Sign In</h2>
+        <p className="sheet-lead">Riyasat Swat Goods Transport</p>
         {error && <div className="banner banner-error">{error}</div>}
         <div className="field">
           <label>Email</label>
@@ -34,8 +36,8 @@ export default function AdminLogin({ onSignedIn }) {
           <label>Password</label>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </div>
-        <button className="btn btn-primary btn-block" type="submit" disabled={loading}>
-          {loading ? 'Signing in…' : 'Sign In'}
+        <button className={`btn btn-primary btn-lg btn-block${loading ? ' is-loading' : ''}`} type="submit">
+          {loading ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : 'Sign In'}
         </button>
       </form>
     </div>

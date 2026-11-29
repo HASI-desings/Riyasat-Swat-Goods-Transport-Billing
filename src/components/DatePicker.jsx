@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import FieldError from './FieldError';
+import Icon from './Icon';
 import { parseISODate, toISODate, todayISO, formatDisplayDate } from '../lib/dates';
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -106,9 +107,9 @@ export default function DatePicker({ label, value, onChange, field, error, disab
             transition={{ type: 'spring', bounce: 0, duration: 0.24 }}
           >
             <div className="calendar-head">
-              <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month">‹</button>
+              <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month"><Icon name="chevronLeft" size={18} /></button>
               <span className="cal-month">{monthLabel}</span>
-              <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} aria-label="Next month">›</button>
+              <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} aria-label="Next month"><Icon name="chevronRight" size={18} /></button>
             </div>
             <div className="calendar-grid">
               {WEEKDAYS.map((w) => <span key={w} className="cal-weekday">{w}</span>)}

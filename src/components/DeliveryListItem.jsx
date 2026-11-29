@@ -5,6 +5,7 @@
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import DeliverySlipTemplate from './DeliverySlipTemplate';
+import Icon from './Icon';
 
 export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPending, branchLabel }) {
   const [open, setOpen] = useState(false);
@@ -34,9 +35,7 @@ export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPend
                 onMarkDelivered(delivery.id);
               }}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 12.5l4.2 4.2L19 7" />
-              </svg>
+              <Icon name="check" size={14} strokeWidth={2.8} />
               Delivered
             </button>
           )}
@@ -51,7 +50,7 @@ export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPend
             {branchLabel ? ` · ${branchLabel}` : ''}
           </div>
         </div>
-        <svg className="row-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        <Icon name="chevronRight" className="row-chevron" />
       </div>
 
       {open && (
@@ -62,32 +61,32 @@ export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPend
             animate={{ y: 0, opacity: 1 }}
             transition={{ type: 'spring', bounce: 0, duration: 0.35 }}
             onClick={(e) => e.stopPropagation()}
-            style={{ maxHeight: '88vh', overflowY: 'auto' }}
+            style={{ maxHeight: '90vh', overflowY: 'auto' }}
           >
+            <div className="sheet-grip" aria-hidden="true" />
             <div className="print-area">
               <DeliverySlipTemplate ref={slipRef} delivery={delivery} />
             </div>
 
-            <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-              <a
-                href={`tel:${delivery.receiverPhone.replace(/[^\d+]/g, '')}`}
-                className="btn btn-primary"
-                style={{ flex: '1 1 45%', textDecoration: 'none' }}
-              >
-                📞 Call Receiver
+            <div className="sheet-action-grid">
+              <a href={`tel:${(delivery.receiverPhone || '').replace(/[^\d+]/g, '')}`} className="btn btn-primary">
+                <Icon name="phone" /> Call Receiver
               </a>
-              <button className="btn btn-secondary" style={{ flex: '1 1 45%' }} onClick={() => window.print()}>
-                🖨 Print
+              <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+                <Icon name="print" /> Print
               </button>
               {delivery.status === 'pending' ? (
-                <button className="btn btn-secondary btn-block" onClick={() => { onMarkDelivered(delivery.id); setOpen(false); }}>
-                  ✓ Mark Delivered
+                <button type="button" className="btn btn-success span-2" onClick={() => { onMarkDelivered(delivery.id); setOpen(false); }}>
+                  <Icon name="check" /> Mark Delivered
                 </button>
               ) : (
-                <button className="btn btn-ghost btn-block" onClick={() => { onMarkPending(delivery.id); setOpen(false); }}>
-                  Undo
+                <button type="button" className="btn btn-secondary span-2" onClick={() => { onMarkPending(delivery.id); setOpen(false); }}>
+                  <Icon name="undo" /> Move back to Pending
                 </button>
               )}
+              <button type="button" className="btn btn-ghost span-2" onClick={() => setOpen(false)}>
+                Close
+              </button>
             </div>
           </motion.div>
         </div>

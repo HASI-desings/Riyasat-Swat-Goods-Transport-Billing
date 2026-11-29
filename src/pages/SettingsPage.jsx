@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useSettings } from '../hooks/useSettings';
+import Icon from '../components/Icon';
 
 export default function SettingsPage({ branches, selectBranch, currentBranchId }) {
   const { presets, addPreset, removePreset } = useSettings();
@@ -39,7 +40,7 @@ export default function SettingsPage({ branches, selectBranch, currentBranchId }
         {presets.map((p) => (
           <div key={p} className="list-item preset-row">
             <span>{p}</span>
-            <button className="btn btn-danger btn-sm" onClick={() => removePreset(p)}>Remove</button>
+            <button type="button" className="btn btn-danger btn-icon btn-sm" onClick={() => removePreset(p)} aria-label={`Remove ${p}`}><Icon name="trash" size={16} /></button>
           </div>
         ))}
         <form
@@ -49,7 +50,7 @@ export default function SettingsPage({ branches, selectBranch, currentBranchId }
           <div className="field">
             <input type="text" placeholder="New preset name" value={newPreset} onChange={(e) => setNewPreset(e.target.value)} />
           </div>
-          <button type="submit" className="btn btn-primary">Add</button>
+          <button type="submit" className="btn btn-primary"><Icon name="plus" size={17} strokeWidth={2.6} /> Add</button>
         </form>
       </div>
     </motion.div>
