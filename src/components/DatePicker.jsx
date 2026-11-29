@@ -2,6 +2,8 @@
 // so behaviour is identical on every phone/browser:
 //   - picking a day saves it immediately (onChange) and closes the calendar
 //   - Escape / tapping outside closes it without changing anything
+//   - FUTURE DATES CAN'T BE PICKED anywhere in the app: days after `max`
+//     (default: today) are disabled and you can't page past this month.
 // Value in and out is a local 'YYYY-MM-DD' string.
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -21,13 +23,15 @@ function buildMonth(year, month) {
   return cells;
 }
 
-export default function DatePicker({ label, value, onChange, field, error, disabled }) {
+export default function DatePicker({ label, value, onChange, field, error, disabled, max }) {
   const [open, setOpen] = useState(false);
   const selected = parseISODate(value) || new Date();
   const [view, setView] = useState({ y: selected.getFullYear(), m: selected.getMonth() });
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
   const today = todayISO();
+  const maxDate = max || today; // latest selectable day
+  const maxMonth = maxDate.slice(0, 7);
 
   // Re-centre the calendar on the selected month every time it opens.
   useEffect(() => {
@@ -65,6 +69,7 @@ export default function DatePicker({ label, value, onChange, field, error, disab
   }
 
   function pick(iso) {
+    if (iso > maxDate) return; // never accept a future date
     onChange(iso); // saved straight away — no confirm step
     setOpen(false); // ...and the calendar closes itself
     buttonRef.current?.focus({ preventScroll: true });
@@ -72,6 +77,8 @@ export default function DatePicker({ label, value, onChange, field, error, disab
 
   const cells = buildMonth(view.y, view.m);
   const monthLabel = new Date(view.y, view.m, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const viewMonth = `${view.y}-${String(view.m + 1).padStart(2, '0')}`;
+  const atLastMonth = viewMonth >= maxMonth;
 
   return (
     <div className={`field date-field${error ? ' has-error' : ''}`} ref={rootRef}>
@@ -109,7 +116,7 @@ export default function DatePicker({ label, value, onChange, field, error, disab
             <div className="calendar-head">
               <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} aria-label="Previous month"><Icon name="chevronLeft" size={18} /></button>
               <span className="cal-month">{monthLabel}</span>
-              <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} aria-label="Next month"><Icon name="chevronRight" size={18} /></button>
+              <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} disabled={atLastMonth} aria-label="Next month"><Icon name="chevronRight" size={18} /></button>
             </div>
             <div className="calendar-grid">
               {WEEKDAYS.map((w) => <span key={w} className="cal-weekday">{w}</span>)}
@@ -120,6 +127,9 @@ export default function DatePicker({ label, value, onChange, field, error, disab
                     type="button"
                     className={`cal-day${iso === value ? ' selected' : ''}${iso === today ? ' today' : ''}`}
                     onClick={() => pick(iso)}
+                    disabled={iso > maxDate}
+                    aria-disabled={iso > maxDate}
+                    title={iso > maxDate ? 'Future dates can’t be selected' : undefined}
                   >
                     {Number(iso.slice(8))}
                   </button>
@@ -129,7 +139,8 @@ export default function DatePicker({ label, value, onChange, field, error, disab
               )}
             </div>
             <div className="calendar-foot">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => pick(today)}>Today</button>
+              <span className="cal-note">Future dates are locked</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => pick(today > maxDate ? maxDate : today)}>Today</button>
             </div>
           </motion.div>
         )}

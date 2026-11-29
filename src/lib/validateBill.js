@@ -1,6 +1,7 @@
 // Field-level validation for the New Bill form. Pure functions, so the
 // same rules drive the inline errors, the Enter-to-next guard and the
 // final check on Save.
+import { todayISO } from './dates';
 
 export const PHONE_LENGTH = 11;
 
@@ -61,6 +62,9 @@ export function validateBillField(field, bill) {
       const n = Number(value);
       return Number.isFinite(n) && n >= 0 ? null : 'Enter a valid rate';
     }
+    case 'date':
+      if (!value) return 'Date is required';
+      return value > todayISO() ? 'Date can’t be in the future' : null;
     default:
       if (!REQUIRED_BILL_FIELDS.includes(field)) return null;
       return String(value ?? '').trim() ? null : `${LABELS[field] || 'This field'} is required`;

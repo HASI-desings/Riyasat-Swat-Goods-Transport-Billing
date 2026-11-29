@@ -90,6 +90,7 @@ export function ExpenseSheet({ initial, defaultBranchId, onSave, onDelete, onClo
     const errs = {};
     if (!(Number(form.amount) > 0)) errs.amount = 'Enter an amount above 0';
     if (!form.date) errs.date = 'Pick a date';
+    else if (form.date > todayISO()) errs.date = 'Date can’t be in the future';
     setErrors(errs);
     if (Object.values(errs).some(Boolean)) return;
     setSaving(true);
@@ -161,6 +162,7 @@ export function RecurringSheet({ initial, defaultBranchId, onSave, onDelete, onC
     const errs = {};
     if (!form.name.trim()) errs.name = 'Give it a name';
     if (!(Number(form.amount) > 0)) errs.amount = 'Enter an amount above 0';
+    if (form.startDate > todayISO()) errs.startDate = 'Start date can’t be in the future';
     setErrors(errs);
     if (Object.values(errs).some(Boolean)) return;
     setSaving(true);
@@ -201,7 +203,7 @@ export function RecurringSheet({ initial, defaultBranchId, onSave, onDelete, onC
           </div>
         </div>
       </div>
-      <DatePicker field="rec-start" label="Starts from" value={form.startDate} onChange={(v) => set('startDate', v)} />
+      <DatePicker field="rec-start" label="Starts from" value={form.startDate} error={errors.startDate} onChange={(v) => set('startDate', v)} />
       <BranchSelect value={form.branchId} onChange={(v) => set('branchId', v)} />
       <div className="field">
         <label htmlFor="rec-note">Note (optional)</label>

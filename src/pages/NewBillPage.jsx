@@ -22,6 +22,7 @@ import { formatBillNumber } from '../lib/billNumber';
 import { REQUIRED_BILL_FIELDS, sanitizePhone, validateBill, validateBillField } from '../lib/validateBill';
 import { focusFirstInvalid } from '../lib/focusNav';
 import { sanitizeDecimal, sanitizeInteger, sanitizeName } from '../lib/inputFormat';
+import { todayISO } from '../lib/dates';
 
 // Restore a draft safely: fill any missing keys and clean phone numbers
 // typed before the 11-digit rule existed (e.g. "0345-1234567").
@@ -29,6 +30,8 @@ function restoreDraft() {
   const draft = draftStorage.load();
   if (!draft) return createEmptyBill();
   const merged = { ...createEmptyBill(), ...draft };
+  // A draft from an earlier day can't carry a future date.
+  if (!merged.date || merged.date > todayISO()) merged.date = todayISO();
   merged.senderPhone = sanitizePhone(merged.senderPhone);
   merged.receiverPhone = sanitizePhone(merged.receiverPhone);
   // Drafts saved before the number/name formats existed (e.g. "50kg").

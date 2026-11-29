@@ -37,6 +37,7 @@ const createEmptyDelivery = () => ({
 
 function validateDelivery(d) {
   const errors = {};
+  if (d.dateReceived > todayISO()) errors.dateReceived = 'Date can’t be in the future';
   if (!d.receiverName.trim()) errors.receiverName = 'Receiver name is required';
   const rp = validatePhone(d.receiverPhone);
   if (rp) errors.receiverPhone = rp;
@@ -147,6 +148,7 @@ export default function DeliveryForm({ presets, onSubmit, submitting, branchId }
           field="dateReceived"
           label={<>Date Received <bdi className="ur">موصولہ تاریخ</bdi></>}
           value={d.dateReceived}
+          error={errors.dateReceived}
           onChange={(v) => update('dateReceived', v)}
         />
         <div className="field-row">
