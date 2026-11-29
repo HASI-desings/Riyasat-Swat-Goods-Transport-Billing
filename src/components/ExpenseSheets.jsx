@@ -121,7 +121,7 @@ export function ExpenseSheet({ initial, defaultBranchId, onSave, onDelete, onClo
               className={`chip cat-${c.id}${form.category === c.id ? ' active' : ''}`}
               onClick={() => set('category', c.id)}
             >
-              {c.label} <span className="ur">/ {c.ur}</span>
+              {c.label} <span className="ur">{c.ur}</span>
             </button>
           ))}
         </div>

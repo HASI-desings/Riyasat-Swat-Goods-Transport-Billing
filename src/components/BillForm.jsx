@@ -107,14 +107,14 @@ export default function BillForm({
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="M6 11l6-6 6 6" /></svg>
           </span>
           <div>
-            <h2 className="card-title">Sender <span className="ur">/ بھیجنے والا</span></h2>
+            <h2 className="card-title">Sender <span className="ur">بھیجنے والا</span></h2>
             <span className="card-hint">Who is sending the goods</span>
           </div>
         </div>
 
         <DatePicker
           field="date"
-          label={<>Date <span className="ur">/ تاریخ</span> <b className="req">*</b></>}
+          label={<>Date <span className="ur">تاریخ</span> <b className="req">*</b></>}
           value={bill.date}
           error={errors.date}
           disabled={disabled}
@@ -123,7 +123,7 @@ export default function BillForm({
 
         <CustomerAutocomplete
           field="senderName"
-          label={<>Sender Name <span className="ur">/ بھیجنے والے کا نام</span> <b className="req">*</b></>}
+          label={<>Sender Name <span className="ur">بھیجنے والے کا نام</span> <b className="req">*</b></>}
           value={bill.senderName}
           error={errors.senderName}
           disabled={disabled}
@@ -138,7 +138,7 @@ export default function BillForm({
         />
         <PhoneField
           {...bind('senderPhone')}
-          label={<span>Sender Mobile <span className="ur">/ بھیجنے والے کا نمبر</span> <b className="req">*</b></span>}
+          label={<span>Sender Mobile <span className="ur">بھیجنے والے کا نمبر</span> <b className="req">*</b></span>}
         />
       </section>
 
@@ -149,7 +149,7 @@ export default function BillForm({
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14" /><path d="M6 13l6 6 6-6" /></svg>
           </span>
           <div>
-            <h2 className="card-title">Receiver <span className="ur">/ وصول کنندہ</span></h2>
+            <h2 className="card-title">Receiver <span className="ur">وصول کنندہ</span></h2>
             <span className="card-hint">Who receives it, and what is being sent</span>
           </div>
         </div>
@@ -158,20 +158,20 @@ export default function BillForm({
           <TextField
             {...bind('receiverName')}
             kind="name"
-            label={<>Receiver Name <span className="ur">/ وصول کنندہ کا نام</span> <b className="req">*</b></>}
+            label={<>Receiver Name <span className="ur">وصول کنندہ کا نام</span> <b className="req">*</b></>}
             placeholder="e.g. Khan Traders"
           />
           <PhoneField
             {...bind('receiverPhone')}
-            label={<span>Receiver Mobile <span className="ur">/ وصول کنندہ کا نمبر</span> <b className="req">*</b></span>}
+            label={<span>Receiver Mobile <span className="ur">وصول کنندہ کا نمبر</span> <b className="req">*</b></span>}
           />
         </div>
 
-        <div className="form-section-label">Shipment <span className="ur">/ مال</span></div>
+        <div className="form-section-label">Shipment <span className="ur">مال</span></div>
 
         <TextField
           {...bind('destination')}
-          label={<>Destination <span className="ur">/ منزل</span> <b className="req">*</b></>}
+          label={<>Destination <span className="ur">منزل</span> <b className="req">*</b></>}
           placeholder="e.g. Mingora, Swat"
         />
 
@@ -187,7 +187,7 @@ export default function BillForm({
           <TextField
             {...bind('weightOrVolume')}
             kind="decimal"
-            label={<>Weight per piece (optional) <span className="ur">/ وزن</span></>}
+            label={<>Weight per piece (optional) <span className="ur">وزن</span></>}
             placeholder="e.g. 50 or 12.5"
           />
         </div>
@@ -196,38 +196,38 @@ export default function BillForm({
           <TextField
             {...bind('pieceCount')}
             kind="integer"
-            label={<>Pieces <span className="ur">/ تعداد</span> <b className="req">*</b></>}
+            label={<>Pieces <span className="ur">تعداد</span> <b className="req">*</b></>}
             placeholder="0"
           />
           <TextField
             {...bind('ratePerPiece')}
             kind="decimal"
-            label={<>Rate / piece <span className="ur">/ کرایہ</span> <b className="req">*</b></>}
+            label={<>Rate / piece <span className="ur">کرایہ</span> <b className="req">*</b></>}
             placeholder="0"
           />
           {/* Always visible — never collapses. */}
           <TextField
             {...bind('discountedRate')}
             kind="decimal"
-            label={<>Discount rate <span className="ur">/ رعایت</span></>}
+            label={<>Discount rate <span className="ur">رعایت</span></>}
             placeholder="Optional"
           />
         </div>
 
-        <div className="form-section-label">Charges <span className="ur">/ اخراجات</span></div>
+        <div className="form-section-label">Charges <span className="ur">اخراجات</span></div>
 
         <div className="field-row">
-          <ManualAmountField {...bind('tollTax')} label={<>Toll Tax <span className="ur">/ ٹول ٹیکس</span></>} placeholder="Optional" />
-          <ManualAmountField {...bind('companyCommission')} label={<>Advance <span className="ur">/ پیشگی</span></>} placeholder="Optional" />
+          <ManualAmountField {...bind('tollTax')} label={<>Toll Tax <span className="ur">ٹول ٹیکس</span></>} placeholder="Optional" />
+          <ManualAmountField {...bind('companyCommission')} label={<>Advance <span className="ur">پیشگی</span></>} placeholder="Optional" />
         </div>
         <div className="field-row">
           <TextField
             {...bind('labourCost')}
             kind="decimal"
-            label={<>Labour Cost <span className="ur">/ مزدوری</span></>}
+            label={<>Labour Cost <span className="ur">مزدوری</span></>}
             placeholder="0"
           />
-          <ManualAmountField {...bind('kharcha')} label={<>Kharcha <span className="ur">/ خرچہ</span></>} placeholder="Optional" />
+          <ManualAmountField {...bind('kharcha')} label={<>Kharcha <span className="ur">خرچہ</span></>} placeholder="Optional" />
         </div>
       </section>
 

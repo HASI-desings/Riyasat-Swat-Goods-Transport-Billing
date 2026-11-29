@@ -6,7 +6,7 @@ export default function SubstancePresetSelect({ value, onChange, presets, field 
   // Open straight into custom mode if the current value isn't a preset
   // (e.g. a restored draft with a custom substance).
   const [customMode, setCustomMode] = useState(() => !!value && !presets.includes(value));
-  const label = <>Substance Type <span className="ur">/ مال کی قسم</span></>;
+  const label = <>Substance Type <span className="ur">مال کی قسم</span></>;
 
   if (customMode) {
     return (

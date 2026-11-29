@@ -15,7 +15,7 @@ export default function CustomerAutocomplete({
   field = 'senderName',
   error,
   disabled,
-  label = <>Sender Name <span className="ur">/ بھیجنے والے کا نام</span></>,
+  label = <>Sender Name <span className="ur">بھیجنے والے کا نام</span></>,
 }) {
   const [focused, setFocused] = useState(false);
 
