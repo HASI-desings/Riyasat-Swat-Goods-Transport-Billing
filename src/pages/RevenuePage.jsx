@@ -3,8 +3,9 @@
 //   Income:   every incoming amount (sent bills + receiving charges)
 //   Expense:  one-off expenses + recurring defaults (rent, WiFi...)
 // Everything can be filtered by branch. All maths lives in lib/revenue.js.
-import React, { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import IncrementalList from '../components/IncrementalList';
 import { Link } from 'react-router-dom';
 import { useBills } from '../hooks/useBills';
 import { useDeliveries } from '../hooks/useDeliveries';
@@ -31,11 +32,48 @@ const TABS = [
 const PER = { daily: '/day', weekly: '/week', monthly: '/month', yearly: '/year' };
 
 const fade = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-  transition: { duration: 0.2 },
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  transition: { duration: 0.14 },
 };
+
+// Memoised rows: switching branch/period never re-renders unchanged rows.
+const IncomeRow = memo(function IncomeRow({ e }) {
+  const isBill = e.source === 'sending';
+  const content = (
+    <>
+      <div className="money-row-main">
+        <span className={`source-tag ${e.source}`}>{isBill ? 'Sending' : 'Receiving'}</span>
+        <div className="title">
+          {isBill ? `${formatBillNumber(e.ref.billNumber)} · ${e.ref.senderName} → ${e.ref.receiverName}` : `${e.ref.receiverName} · ${e.ref.pieceCount} pcs`}
+        </div>
+        <div className="subtitle">{formatDisplayDate(e.date)}{branchLabel(e.branchId) ? ` · ${branchLabel(e.branchId)}` : ''}</div>
+      </div>
+      <div className="amount num income">+{formatPKR(e.amount)}</div>
+    </>
+  );
+  return isBill ? (
+    <Link to={`/preview/${e.ref.id}`} state={{ bill: e.ref, from: 'history', backTo: '/revenue', backLabel: 'Revenue' }} className="list-item money-row">{content}</Link>
+  ) : (
+    <div className="list-item money-row">{content}</div>
+  );
+});
+
+const ExpenseRow = memo(function ExpenseRow({ e, onOpen }) {
+  const isRec = e.kind === 'recurring';
+  return (
+    <button type="button" className="list-item money-row" onClick={() => onOpen(e)}>
+      <div className="money-row-main">
+        <span className={`source-tag cat-${isRec ? 'recurring' : e.ref.category}`}>
+          {isRec ? `Recurring · ${frequencyLabel(e.ref.frequency)}` : categoryLabel(e.ref.category)}
+        </span>
+        <div className="title">{isRec ? e.ref.name : (e.ref.note || categoryLabel(e.ref.category))}</div>
+        <div className="subtitle">{formatDisplayDate(e.date)}{branchLabel(e.branchId) ? ` · ${branchLabel(e.branchId)}` : ''}</div>
+      </div>
+      <div className="amount num expense">−{formatPKR(e.amount)}</div>
+    </button>
+  );
+});
 
 function Segmented({ items, value, onChange, layoutId, compact }) {
   return (
@@ -109,17 +147,24 @@ export default function RevenuePage({ branch }) {
   const today = todayISO();
   const loading = billsLoading || delLoading || exp.loading;
 
+  // The branch tab highlights on tap instantly; the numbers and lists
+  // follow a frame later without blocking the tap.
+  const activeBranch = useDeferredValue(branchFilter);
+  const activePeriod = useDeferredValue(period);
+
+  // Built once per data change — NOT on every branch switch.
+  const allIncome = useMemo(() => buildIncome(bills, deliveries), [bills, deliveries]);
   const income = useMemo(
-    () => buildIncome(bills, deliveries).filter((e) => matchesBranch(branchFilter, e.branchId)),
-    [bills, deliveries, branchFilter]
+    () => (activeBranch === 'all' ? allIncome : allIncome.filter((e) => matchesBranch(activeBranch, e.branchId))),
+    [allIncome, activeBranch]
   );
   const recurringInBranch = useMemo(
-    () => exp.recurring.filter((r) => matchesBranch(branchFilter, r.branchId)),
-    [exp.recurring, branchFilter]
+    () => exp.recurring.filter((r) => matchesBranch(activeBranch, r.branchId)),
+    [exp.recurring, activeBranch]
   );
   const expensesInBranch = useMemo(
-    () => exp.expenses.filter((e) => matchesBranch(branchFilter, e.branchId)),
-    [exp.expenses, branchFilter]
+    () => exp.expenses.filter((e) => matchesBranch(activeBranch, e.branchId)),
+    [exp.expenses, activeBranch]
   );
   const expensesFor = (p) => buildExpenses(expensesInBranch, recurringInBranch, periodRange(p, today));
 
@@ -144,9 +189,16 @@ export default function RevenuePage({ branch }) {
     };
   }, [income, expensesInBranch, recurringInBranch, today]);
 
-  const incomeList = useMemo(() => income.filter((e) => inRange(e.date, periodRange(period, today))), [income, period, today]);
+  const incomeList = useMemo(() => income.filter((e) => inRange(e.date, periodRange(activePeriod, today))), [income, activePeriod, today]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const expenseList = useMemo(() => expensesFor(period), [expensesInBranch, recurringInBranch, period, today]);
+  const expenseList = useMemo(() => expensesFor(activePeriod), [expensesInBranch, recurringInBranch, activePeriod, today]);
+  const incomeTotal = useMemo(() => sumAmounts(incomeList), [incomeList]);
+  const expenseTotal = useMemo(() => sumAmounts(expenseList), [expenseList]);
+  const listKey = `${activeBranch}|${activePeriod}`;
+
+  const openExpense = useCallback((e) => {
+    setSheet(e.kind === 'recurring' ? { type: 'recurring', item: e.ref } : { type: 'expense', item: e.ref });
+  }, []);
 
   async function saveExpense(form) {
     const res = sheet.item ? await exp.updateExpense(sheet.item.id, form) : await exp.addExpense(form);
@@ -192,7 +244,7 @@ export default function RevenuePage({ branch }) {
       )}
       <ErrorBanner message={exp.error} onRetry={exp.refresh} />
 
-      <AnimatePresence mode="wait">
+      {/* Tabs swap immediately — no waiting on an exit animation. */}
         {tab === 'overview' && (
           <motion.div key="overview" {...fade}>
             {loading ? <div className="empty-state">Loading…</div> : (
@@ -228,31 +280,10 @@ export default function RevenuePage({ branch }) {
         {tab === 'income' && (
           <motion.div key="income" {...fade}>
             <Segmented items={PERIODS} value={period} onChange={setPeriod} layoutId="rev-period-in" compact />
-            <TotalBar label={`Income · ${periodLabel}`} amount={sumAmounts(incomeList)} tone="income" count={incomeList.length} />
+            <TotalBar label={`Income · ${periodLabel}`} amount={incomeTotal} tone="income" count={incomeList.length} />
             {loading && <div className="empty-state">Loading…</div>}
             {!loading && incomeList.length === 0 && <div className="empty-state">No income for this period.</div>}
-            <div className="list">
-              {incomeList.map((e) => {
-                const isBill = e.source === 'sending';
-                const content = (
-                  <>
-                    <div className="money-row-main">
-                      <span className={`source-tag ${e.source}`}>{isBill ? 'Sending' : 'Receiving'}</span>
-                      <div className="title">
-                        {isBill ? `${formatBillNumber(e.ref.billNumber)} · ${e.ref.senderName} → ${e.ref.receiverName}` : `${e.ref.receiverName} · ${e.ref.pieceCount} pcs`}
-                      </div>
-                      <div className="subtitle">{formatDisplayDate(e.date)}{branchLabel(e.branchId) ? ` · ${branchLabel(e.branchId)}` : ''}</div>
-                    </div>
-                    <div className="amount num income">+{formatPKR(e.amount)}</div>
-                  </>
-                );
-                return isBill ? (
-                  <Link key={e.id} to={`/preview/${e.ref.id}`} state={{ bill: e.ref, from: 'history', backTo: '/revenue', backLabel: '← Revenue' }} className="list-item money-row">{content}</Link>
-                ) : (
-                  <div key={e.id} className="list-item money-row">{content}</div>
-                );
-              })}
-            </div>
+            <IncrementalList items={incomeList} resetKey={listKey} renderItem={(e) => <IncomeRow key={e.id} e={e} />} />
           </motion.div>
         )}
 
@@ -264,31 +295,10 @@ export default function RevenuePage({ branch }) {
                 <Icon name="plus" size={16} strokeWidth={2.6} /> Add expense
               </button>
             </div>
-            <TotalBar label={`Expense · ${periodLabel}`} amount={sumAmounts(expenseList)} tone="expense" count={expenseList.length} />
+            <TotalBar label={`Expense · ${periodLabel}`} amount={expenseTotal} tone="expense" count={expenseList.length} />
 
             {!loading && expenseList.length === 0 && <div className="empty-state">No expenses for this period.</div>}
-            <div className="list">
-              {expenseList.map((e) => {
-                const isRec = e.kind === 'recurring';
-                return (
-                  <button
-                    key={e.id}
-                    type="button"
-                    className="list-item money-row"
-                    onClick={() => setSheet(isRec ? { type: 'recurring', item: e.ref } : { type: 'expense', item: e.ref })}
-                  >
-                    <div className="money-row-main">
-                      <span className={`source-tag cat-${isRec ? 'recurring' : e.ref.category}`}>
-                        {isRec ? `Recurring · ${frequencyLabel(e.ref.frequency)}` : categoryLabel(e.ref.category)}
-                      </span>
-                      <div className="title">{isRec ? e.ref.name : (e.ref.note || categoryLabel(e.ref.category))}</div>
-                      <div className="subtitle">{formatDisplayDate(e.date)}{branchLabel(e.branchId) ? ` · ${branchLabel(e.branchId)}` : ''}</div>
-                    </div>
-                    <div className="amount num expense">−{formatPKR(e.amount)}</div>
-                  </button>
-                );
-              })}
-            </div>
+            <IncrementalList items={expenseList} resetKey={listKey} renderItem={(e) => <ExpenseRow key={e.id} e={e} onOpen={openExpense} />} />
 
             <section className="card recurring-card">
               <div className="card-head">
@@ -316,7 +326,6 @@ export default function RevenuePage({ branch }) {
             </section>
           </motion.div>
         )}
-      </AnimatePresence>
 
       {sheet?.type === 'expense' && (
         <ExpenseSheet

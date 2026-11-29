@@ -1288,3 +1288,13 @@ a.list-item:hover, button.list-item:hover, .list-item[role="button"]:hover { bor
 @media (max-width: 600px) {
   .branch-summary-stats { width: 100%; flex-direction: row; align-items: baseline; justify-content: space-between; padding-top: var(--s-2); border-top: 1px dashed rgba(251, 249, 244, 0.25); }
 }
+
+/* Calendar: future days are locked */
+.cal-day:disabled { color: var(--rule-2); background: transparent; cursor: not-allowed; text-decoration: line-through; text-decoration-color: var(--rule); }
+.cal-day:disabled:hover { background: transparent; }
+.cal-nav:disabled { opacity: 0.35; cursor: not-allowed; background: transparent; }
+.calendar-foot { justify-content: space-between; align-items: center; }
+.cal-note { font-family: var(--font-mono); font-size: 0.64rem; color: var(--ink-3); }
+
+/* Long lists: lazy "show more" row */
+.list-more { display: flex; justify-content: center; padding: var(--s-3) 0 var(--s-2); }

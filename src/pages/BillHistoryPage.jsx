@@ -2,7 +2,7 @@
 // RECEIVING, and loads nothing until one is picked. The choice lives in
 // the URL (?type=sending|receiving) so coming back from a slip returns
 // to the same list. Each list is searchable and filterable by branch.
-import React, { useMemo, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import ErrorBanner from '../components/ErrorBanner';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -16,6 +16,7 @@ import Icon from '../components/Icon';
 import { branches } from '../data/defaultPresets';
 import DeliveryListItem from '../components/DeliveryListItem';
 import { useToast } from '../components/Toast';
+import IncrementalList from '../components/IncrementalList';
 
 const TYPES = {
   sending: {
@@ -43,7 +44,7 @@ const TYPES = {
 function BranchSummary({ branchFilter, count, noun, amount }) {
   const b = branches.find((x) => x.id === branchFilter);
   return (
-    <motion.div key={branchFilter} className="branch-summary" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+    <div className="branch-summary">
       <div>
         <div className="branch-summary-name">{b ? b.label : 'All Branches'}</div>
         <div className="branch-summary-sub">{b ? b.address : 'Combined history of every branch'}</div>
@@ -52,7 +53,7 @@ function BranchSummary({ branchFilter, count, noun, amount }) {
         <span className="num">{count} {noun}{count === 1 ? '' : 's'}</span>
         {amount !== undefined && <strong className="num">{formatPKR(amount)}</strong>}
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -70,14 +71,44 @@ function useBranchParam() {
   return [value, set, params];
 }
 
+// One bill row. Memoised: switching branch/tab never re-renders rows that
+// didn't change.
+const BillRow = memo(function BillRow({ b, backTo }) {
+  return (
+    <Link
+      to={`/preview/${b.id}`}
+      state={{ bill: b, from: 'history', backTo, backLabel: 'History' }}
+      className="list-item bill-row"
+    >
+      <div className="bill-row-main">
+        <div className="bill-row-top">
+          <span className="bill-no">{formatBillNumber(b.billNumber)}</span>
+          <span className="muted">{formatDisplayDate(b.date)}</span>
+        </div>
+        <div className="title">{b.senderName} → {b.receiverName}</div>
+        <div className="subtitle">
+          {b.destination} · {b.substanceType}
+          {branchLabel(b.branchId) ? ` · ${branchLabel(b.branchId)}` : ''}
+        </div>
+      </div>
+      <div className="amount num">{formatPKR(b.total)}</div>
+    </Link>
+  );
+});
+
 function SendingHistory() {
   const { loading, error, search, refresh } = useBills();
   const [query, setQuery] = useState('');
   const [branchFilter, setBranchFilter, params] = useBranchParam();
-  const searched = useMemo(() => search(query), [search, query]);
+  // The tab highlight follows the tap instantly; the list catches up a
+  // frame later without blocking it (and only ~40 rows are drawn).
+  const deferredBranch = useDeferredValue(branchFilter);
+  const deferredQuery = useDeferredValue(query);
+  const searched = useMemo(() => search(deferredQuery), [search, deferredQuery]);
   const counts = useMemo(() => countByBranch(searched), [searched]);
-  const results = useMemo(() => searched.filter((b) => matchesBranch(branchFilter, b.branchId)), [searched, branchFilter]);
-  const total = results.reduce((sum, b) => sum + Number(b.total || 0), 0);
+  const results = useMemo(() => searched.filter((b) => matchesBranch(deferredBranch, b.branchId)), [searched, deferredBranch]);
+  const total = useMemo(() => results.reduce((sum, b) => sum + Number(b.total || 0), 0), [results]);
+  const backTo = `/history?${params.toString()}`;
 
   return (
     <>
@@ -91,35 +122,17 @@ function SendingHistory() {
         />
       </div>
 
-      {!loading && <BranchSummary branchFilter={branchFilter} count={results.length} noun="bill" amount={total} />}
+      {!loading && <BranchSummary branchFilter={deferredBranch} count={results.length} noun="bill" amount={total} />}
 
       <ErrorBanner message={error} onRetry={refresh} />
-      {loading && <div className="empty-state">Loading…</div>}
+      {loading && <div className="page-skeleton" aria-label="Loading"><span /><span /><span /></div>}
       {!loading && results.length === 0 && <div className="empty-state">No matching bills found.</div>}
 
-      <div className="list">
-        {results.map((b) => (
-          <Link
-            key={b.id}
-            to={`/preview/${b.id}`}
-            state={{ bill: b, from: 'history', backTo: `/history?${params.toString()}`, backLabel: 'History' }}
-            className="list-item bill-row"
-          >
-            <div className="bill-row-main">
-              <div className="bill-row-top">
-                <span className="bill-no">{formatBillNumber(b.billNumber)}</span>
-                <span className="muted">{formatDisplayDate(b.date)}</span>
-              </div>
-              <div className="title">{b.senderName} → {b.receiverName}</div>
-              <div className="subtitle">
-                {b.destination} · {b.substanceType}
-                {branchLabel(b.branchId) ? ` · ${branchLabel(b.branchId)}` : ''}
-              </div>
-            </div>
-            <div className="amount num">{formatPKR(b.total)}</div>
-          </Link>
-        ))}
-      </div>
+      <IncrementalList
+        items={results}
+        resetKey={`${deferredBranch}|${deferredQuery}`}
+        renderItem={(b) => <BillRow key={b.id} b={b} backTo={backTo} />}
+      />
     </>
   );
 }
@@ -129,21 +142,23 @@ function ReceivingHistory() {
   const { deliveries, loading, error, search, markDelivered, markPending, refresh } = useDeliveries();
   const [query, setQuery] = useState('');
   const [branchFilter, setBranchFilter] = useBranchParam();
-  const searched = useMemo(() => search(query, deliveries), [search, query, deliveries]);
+  const deferredBranch = useDeferredValue(branchFilter);
+  const deferredQuery = useDeferredValue(query);
+  const searched = useMemo(() => search(deferredQuery, deliveries), [search, deferredQuery, deliveries]);
   const counts = useMemo(() => countByBranch(searched), [searched]);
-  const results = useMemo(() => searched.filter((d) => matchesBranch(branchFilter, d.branchId)), [searched, branchFilter]);
-  const pending = results.filter((d) => d.status === 'pending').length;
+  const results = useMemo(() => searched.filter((d) => matchesBranch(deferredBranch, d.branchId)), [searched, deferredBranch]);
+  const pending = useMemo(() => results.filter((d) => d.status === 'pending').length, [results]);
 
-  async function onDelivered(id) {
+  const onDelivered = useCallback(async (id) => {
     const res = await markDelivered(id);
     if (res.ok) toast.success('Marked delivered');
-    else toast.error("Couldn't update — check your connection");
-  }
-  async function onPending(id) {
+    else toast.error(res.reason);
+  }, [markDelivered, toast]);
+  const onPending = useCallback(async (id) => {
     const res = await markPending(id);
     if (res.ok) toast.info('Moved back to Pending');
-    else toast.error("Couldn't update — check your connection");
-  }
+    else toast.error(res.reason);
+  }, [markPending, toast]);
 
   return (
     <>
@@ -157,7 +172,7 @@ function ReceivingHistory() {
         />
       </div>
 
-      {!loading && <BranchSummary branchFilter={branchFilter} count={results.length} noun="order" />}
+      {!loading && <BranchSummary branchFilter={deferredBranch} count={results.length} noun="order" />}
       {!loading && results.length > 0 && (
         <div className="list-summary">
           <span className="status-badge status-pending">{pending} pending</span>
@@ -166,17 +181,17 @@ function ReceivingHistory() {
       )}
 
       <ErrorBanner message={error} onRetry={refresh} />
-      {loading && <div className="empty-state">Loading…</div>}
+      {loading && <div className="page-skeleton" aria-label="Loading"><span /><span /><span /></div>}
       {!loading && results.length === 0 && (
         <div className="empty-state">
-          {branchFilter !== 'all' && deliveries.length > 0
-            ? 'No orders for this branch yet.'
-            : 'No matching orders found.'}
+          {deferredBranch !== 'all' && deliveries.length > 0 ? 'No orders for this branch yet.' : 'No matching orders found.'}
         </div>
       )}
 
-      <div className="list">
-        {results.map((d) => (
+      <IncrementalList
+        items={results}
+        resetKey={`${deferredBranch}|${deferredQuery}`}
+        renderItem={(d) => (
           <DeliveryListItem
             key={d.id}
             delivery={d}
@@ -184,8 +199,8 @@ function ReceivingHistory() {
             onMarkDelivered={onDelivered}
             onMarkPending={onPending}
           />
-        ))}
-      </div>
+        )}
+      />
     </>
   );
 }

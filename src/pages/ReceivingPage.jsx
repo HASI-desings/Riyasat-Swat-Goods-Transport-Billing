@@ -7,13 +7,14 @@
 // sub-tabs — All Orders / Pending / Delivered. Marking an order Delivered
 // moves it from Pending to Delivered instantly. The full browsable record
 // of everything received also lives under History -> Receiving.
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import ErrorBanner from '../components/ErrorBanner';
 import { useDeliveries } from '../hooks/useDeliveries';
 import { useSettings } from '../hooks/useSettings';
 import DeliveryForm from '../components/DeliveryForm';
 import DeliveryListItem from '../components/DeliveryListItem';
+import IncrementalList from '../components/IncrementalList';
 import { useToast } from '../components/Toast';
 
 const TABS = [
@@ -66,18 +67,18 @@ export default function ReceivingPage({ branch }) {
     }
   }
 
-  async function handleMarkDelivered(id) {
+  const handleMarkDelivered = useCallback(async (id) => {
     const d = deliveries.find((x) => x.id === id);
     const res = await markDelivered(id);
     if (res.ok) toast.success(`${d?.receiverName || 'Order'} marked delivered`);
     else toast.error(res.reason);
-  }
+  }, [deliveries, markDelivered, toast]);
 
-  async function handleMarkPending(id) {
+  const handleMarkPending = useCallback(async (id) => {
     const res = await markPending(id);
     if (res.ok) toast.info('Moved back to Pending');
-    else toast.error("Couldn't update — check your connection");
-  }
+    else toast.error(res.reason);
+  }, [markPending, toast]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
@@ -156,11 +157,13 @@ export default function ReceivingPage({ branch }) {
 
             {/* Plain list — no per-row layout animation (that was the main
                 source of jank on long lists on budget phones). */}
-            <div className="list">
-              {results.map((d) => (
+            <IncrementalList
+              items={results}
+              resetKey={`${filter}|${query}`}
+              renderItem={(d) => (
                 <DeliveryListItem key={d.id} delivery={d} onMarkDelivered={handleMarkDelivered} onMarkPending={handleMarkPending} />
-              ))}
-            </div>
+              )}
+            />
           </motion.div>
         )}
     </motion.div>

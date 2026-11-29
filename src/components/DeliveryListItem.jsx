@@ -2,12 +2,12 @@
 // full receipt-style detail sheet (DeliverySlipTemplate) with a prominent
 // Call button — a real tel: link, so tapping it opens the phone's dialer
 // with the receiver's number already filled in.
-import React, { useRef, useState } from 'react';
+import React, { memo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import DeliverySlipTemplate from './DeliverySlipTemplate';
 import Icon from './Icon';
 
-export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPending, branchLabel }) {
+function DeliveryListItem({ delivery, onMarkDelivered, onMarkPending, branchLabel }) {
   const [open, setOpen] = useState(false);
   const slipRef = useRef(null);
   const isPending = delivery.status === 'pending';
@@ -94,3 +94,6 @@ export default function DeliveryListItem({ delivery, onMarkDelivered, onMarkPend
     </>
   );
 }
+
+// Memoised: list re-renders (branch/tab switches) skip unchanged rows.
+export default memo(DeliveryListItem);
